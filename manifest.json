@@ -1,18 +1,27 @@
 {
+  "id": "/hollow-signal/",
   "name": "Hollow Signal",
   "short_name": "Hollow Signal",
-  "start_url": "./index.html",
-  "scope": "./",
+  "description": "Atmospheric 2.5D stealth puzzle-platformer across 12 subterranean sectors.",
+  "start_url": "https://battan10.github.io/hollow-signal/index.html",
+  "scope": "https://battan10.github.io/hollow-signal/",
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#080b0e",
   "theme_color": "#080b0e",
+  "categories": ["games"],
   "icons": [
     {
-      "src": "./icon-512.png",
+      "src": "https://battan10.github.io/hollow-signal/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "https://battan10.github.io/hollow-signal/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
