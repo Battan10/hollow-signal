@@ -1,0 +1,3318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Hollow Signal">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#06090c">
+    <title>HOLLOW SIGNAL — v2.1.0</title>
+    <style>
+        /* =====================================================================
+           1. DESIGN TOKENS & GLOBAL RESET
+           ===================================================================== */
+        :root {
+            --bg-deep: #05080b;
+            --surface: rgba(11, 18, 24, 0.94);
+            --border: rgba(214, 226, 234, 0.16);
+            --text-main: #e6eff4;
+            --text-dim: rgba(214, 226, 234, 0.62);
+            --accent: #d49b2a;
+            --accent-bright: #f2be42;
+            --cyan: #5ce1e6;
+            --danger: #e04a4f;
+            --touch-scale: 1;
+            --touch-opacity: 0.82;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-deep);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: var(--text-main);
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            background-color: var(--bg-deep);
+        }
+
+        .vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(circle at center, transparent 48%, rgba(3, 6, 9, 0.78) 100%);
+            z-index: 5;
+        }
+
+        /* =====================================================================
+           2. MINIMALIST HUD (BANNER, CHECKPOINT, HINT, TOP BUTTONS)
+           ===================================================================== */
+        #sectorBanner {
+            position: fixed;
+            top: max(16px, env(safe-area-inset-top));
+            left: max(18px, env(safe-area-inset-left));
+            z-index: 15;
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(-6px);
+            transition: opacity 0.85s ease, transform 0.85s ease;
+        }
+        #sectorBanner.visible { opacity: 1; transform: translateY(0); }
+        #sectorBanner .sec-num {
+            font-size: 11px;
+            letter-spacing: 0.34em;
+            color: var(--accent-bright);
+            text-transform: uppercase;
+            margin-bottom: 3px;
+            font-weight: 600;
+        }
+        #sectorBanner .sec-name {
+            font-size: clamp(15px, 2.8vw, 22px);
+            letter-spacing: 0.22em;
+            color: var(--text-main);
+            font-weight: 300;
+            text-transform: uppercase;
+            text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+        }
+
+        #checkpointToast {
+            position: fixed;
+            top: max(16px, env(safe-area-inset-top));
+            left: 50%;
+            transform: translate(-50%, -10px);
+            z-index: 18;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(10, 18, 24, 0.85);
+            border: 1px solid rgba(92, 225, 230, 0.45);
+            color: var(--cyan);
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 10px;
+            letter-spacing: 0.24em;
+            text-transform: uppercase;
+            opacity: 0;
+            transition: opacity 0.35s ease, transform 0.35s ease;
+        }
+        #checkpointToast.visible { opacity: 1; transform: translate(-50%, 0); }
+        .cp-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--cyan);
+            box-shadow: 0 0 8px var(--cyan);
+            animation: cpPulse 1.1s ease-in-out infinite;
+        }
+        @keyframes cpPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.35; transform: scale(0.75); }
+        }
+
+        #hintBanner {
+            position: fixed;
+            top: max(62px, calc(env(safe-area-inset-top) + 46px));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 22;
+            max-width: min(90vw, 520px);
+            background: rgba(11, 18, 25, 0.95);
+            border: 1px solid rgba(242, 190, 66, 0.55);
+            border-radius: 10px;
+            padding: 11px 16px;
+            font-size: 13px;
+            line-height: 1.48;
+            color: #f3f7fa;
+            text-align: center;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        #hintBanner.visible { opacity: 1; }
+        #hintBanner strong {
+            color: var(--accent-bright);
+            letter-spacing: 0.16em;
+            font-size: 10px;
+            text-transform: uppercase;
+            display: block;
+            margin-bottom: 3px;
+        }
+
+        #topControls {
+            position: fixed;
+            top: max(14px, env(safe-area-inset-top));
+            right: max(16px, env(safe-area-inset-right));
+            z-index: 32;
+            display: flex;
+            gap: 8px;
+        }
+        .icon-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 1px solid var(--border);
+            background: rgba(9, 15, 20, 0.62);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            color: rgba(230, 239, 244, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            outline: none;
+        }
+        .icon-btn:hover, .icon-btn:active {
+            background: rgba(212, 155, 42, 0.28);
+            border-color: var(--accent-bright);
+            color: #fff;
+            transform: scale(1.05);
+        }
+        .icon-btn svg {
+            width: 18px;
+            height: 18px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.9;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        .icon-btn.hidden-btn { display: none; }
+
+        /* =====================================================================
+           3. LIVE TITLE OVERLAY & MODALS
+           ===================================================================== */
+        #titleOverlay {
+            position: fixed;
+            inset: 0;
+            z-index: 30;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(180deg, rgba(5, 9, 12, 0.25) 0%, rgba(5, 9, 12, 0.62) 100%);
+            transition: opacity 0.8s ease;
+            padding: 24px;
+            text-align: center;
+        }
+        #titleOverlay.hidden { opacity: 0; pointer-events: none; }
+        .game-title {
+            font-size: clamp(32px, 7.5vw, 72px);
+            font-weight: 200;
+            letter-spacing: 0.34em;
+            text-indent: 0.34em;
+            color: #eef4f8;
+            text-shadow: 0 4px 36px rgba(0, 0, 0, 0.95);
+            margin-bottom: 10px;
+        }
+        .game-subtitle {
+            font-size: clamp(10px, 1.9vw, 13px);
+            letter-spacing: 0.44em;
+            text-indent: 0.44em;
+            color: var(--accent-bright);
+            text-transform: uppercase;
+            margin-bottom: 32px;
+        }
+        .title-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 100%;
+            max-width: 270px;
+        }
+        .title-secondary-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .cinematic-btn {
+            background: rgba(11, 18, 24, 0.74);
+            border: 1px solid rgba(216, 226, 232, 0.22);
+            color: #eef4f8;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 11px;
+            letter-spacing: 0.22em;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            text-align: center;
+        }
+        .cinematic-btn:hover, .cinematic-btn:active {
+            background: rgba(212, 155, 42, 0.28);
+            border-color: var(--accent-bright);
+            color: #fff;
+            transform: translateY(-1px);
+        }
+        .cinematic-btn.primary {
+            border-color: rgba(242, 190, 66, 0.8);
+            background: rgba(212, 155, 42, 0.22);
+            font-weight: 600;
+        }
+        .cinematic-btn.danger {
+            border-color: rgba(224, 74, 79, 0.55);
+            background: rgba(224, 74, 79, 0.14);
+            color: #ffb8bb;
+        }
+        .cinematic-btn.danger:hover {
+            background: rgba(224, 74, 79, 0.32);
+            border-color: var(--danger);
+            color: #fff;
+        }
+        .title-footer {
+            position: absolute;
+            bottom: max(14px, env(safe-area-inset-bottom));
+            font-size: 11px;
+            letter-spacing: 0.14em;
+            color: rgba(216, 226, 232, 0.55);
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+        .link-btn {
+            background: none;
+            border: none;
+            color: var(--accent-bright);
+            font-size: 11px;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            cursor: pointer;
+            text-decoration: underline;
+            padding: 4px;
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 45;
+            background: rgba(4, 7, 10, 0.86);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+        }
+        .modal-backdrop.open { display: flex; }
+        .modal-backdrop.high-z { z-index: 60; }
+        .modal-card {
+            width: 100%;
+            max-width: 510px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 22px 20px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88);
+            max-height: 88vh;
+            overflow-y: auto;
+            touch-action: pan-y;
+        }
+        .modal-title {
+            font-size: 16px;
+            letter-spacing: 0.28em;
+            text-transform: uppercase;
+            font-weight: 400;
+            color: #eef4f8;
+            text-align: center;
+            margin-bottom: 14px;
+        }
+        .modal-sub {
+            font-size: 12px;
+            color: var(--text-dim);
+            line-height: 1.55;
+            margin-bottom: 14px;
+        }
+        .modal-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 14px;
+        }
+        .modal-actions.row { flex-direction: row; }
+        .modal-actions.row > * { flex: 1; }
+
+        .section-hdr {
+            font-size: 10px;
+            letter-spacing: 0.24em;
+            color: var(--accent-bright);
+            text-transform: uppercase;
+            margin: 14px 0 6px;
+            padding-bottom: 4px;
+            border-bottom: 1px solid rgba(242, 190, 66, 0.24);
+        }
+        .section-hdr:first-of-type { margin-top: 2px; }
+
+        .sector-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            max-height: 54vh;
+            overflow-y: auto;
+            padding-right: 2px;
+            touch-action: pan-y;
+        }
+        .sector-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(216, 226, 232, 0.12);
+            color: var(--text-main);
+            font-size: 11px;
+            letter-spacing: 0.12em;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+        .sector-item:hover:not(.locked) {
+            background: rgba(212, 155, 42, 0.18);
+            border-color: var(--accent-bright);
+        }
+        .sector-item.current {
+            border-color: var(--accent-bright);
+            background: rgba(212, 155, 42, 0.2);
+        }
+        .sector-item.locked { opacity: 0.34; cursor: not-allowed; }
+        .badge {
+            font-size: 9px;
+            padding: 3px 8px;
+            border-radius: 999px;
+            letter-spacing: 0.14em;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            white-space: nowrap;
+        }
+        .badge.done { color: var(--cyan); border-color: rgba(92, 225, 230, 0.45); }
+        .badge.open { color: var(--accent-bright); border-color: rgba(242, 190, 66, 0.5); }
+
+        .setting-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            font-size: 12px;
+            letter-spacing: 0.05em;
+        }
+        .setting-label { color: var(--text-main); }
+        .setting-control { display: flex; align-items: center; gap: 8px; }
+        .setting-val { font-size: 11px; color: var(--accent-bright); min-width: 34px; text-align: right; }
+        input[type="range"] { accent-color: var(--accent-bright); width: 108px; cursor: pointer; }
+        .seg-group {
+            display: flex;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .seg-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-dim);
+            padding: 5px 8px;
+            font-size: 10px;
+            letter-spacing: 0.08em;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+        .seg-btn.active {
+            background: rgba(212, 155, 42, 0.34);
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .tab-bar {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 8px;
+        }
+        .tab-btn {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid transparent;
+            color: var(--text-dim);
+            padding: 8px 6px;
+            border-radius: 6px;
+            font-size: 11px;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            cursor: pointer;
+        }
+        .tab-btn.active {
+            background: rgba(212, 155, 42, 0.22);
+            border-color: rgba(242, 190, 66, 0.55);
+            color: #fff;
+        }
+        .legal-body {
+            font-size: 12px;
+            line-height: 1.6;
+            color: rgba(226, 235, 240, 0.86);
+            max-height: 46vh;
+            overflow-y: auto;
+            padding: 12px;
+            background: rgba(0, 0, 0, 0.28);
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            touch-action: pan-y;
+        }
+        .legal-body h4 {
+            color: var(--accent-bright);
+            font-size: 11px;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            margin: 12px 0 4px;
+        }
+        .legal-body h4:first-child { margin-top: 0; }
+        .legal-body p { margin-bottom: 8px; }
+
+        .advisory-box {
+            background: rgba(212, 155, 42, 0.11);
+            border: 1px solid rgba(242, 190, 66, 0.36);
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 12px;
+            line-height: 1.52;
+            color: #eef4f8;
+            margin-bottom: 12px;
+        }
+        .advisory-box strong {
+            color: var(--accent-bright);
+            display: block;
+            margin-bottom: 4px;
+            letter-spacing: 0.12em;
+            font-size: 11px;
+            text-transform: uppercase;
+        }
+
+        .ending-stats {
+            display: flex;
+            justify-content: space-around;
+            margin: 16px 0 20px;
+            padding: 14px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .stat-box { text-align: center; }
+        .stat-val { font-size: 24px; font-weight: 300; color: var(--accent-bright); }
+        .stat-lbl { font-size: 10px; letter-spacing: 0.2em; color: var(--text-dim); text-transform: uppercase; margin-top: 4px; }
+
+        #orientationOverlay {
+            position: fixed;
+            inset: 0;
+            z-index: 55;
+            background: rgba(5, 9, 13, 0.94);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 28px;
+        }
+        #orientationOverlay.show { display: flex; }
+        .rotate-icon {
+            width: 54px;
+            height: 54px;
+            color: var(--accent-bright);
+            margin-bottom: 16px;
+            animation: tiltPhone 2.4s ease-in-out infinite;
+        }
+        @keyframes tiltPhone {
+            0%, 100% { transform: rotate(0deg); }
+            40%, 60% { transform: rotate(-90deg); }
+        }
+
+        /* =====================================================================
+           4. TOUCH CONTROLS (360° ANALOG STICK + CLASSIC BUTTONS)
+           ===================================================================== */
+        #touchOverlay {
+            position: fixed;
+            inset: 0;
+            z-index: 20;
+            pointer-events: none;
+            display: none;
+            opacity: var(--touch-opacity);
+        }
+        #touchOverlay.visible { display: block; }
+
+        /* Mode A: 360° Analog Stick Zone (Left 62% of screen) */
+        #stickZone {
+            position: absolute;
+            top: 60px;
+            bottom: 0;
+            left: 0;
+            width: 62%;
+            pointer-events: auto;
+            display: none;
+        }
+        #stickZone.active { display: block; }
+
+        .stick-base {
+            position: fixed;
+            width: 118px;
+            height: 118px;
+            margin-left: -59px;
+            margin-top: -59px;
+            border-radius: 50%;
+            border: 1.5px solid rgba(216, 226, 232, 0.34);
+            background: radial-gradient(circle, rgba(212, 155, 42, 0.08) 0%, rgba(10, 18, 24, 0.36) 100%);
+            box-shadow: 0 0 24px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+            transform: scale(var(--touch-scale));
+            transition: opacity 0.14s ease;
+        }
+        .stick-base.floating-idle { opacity: 0; }
+        .stick-base.fixed-pos {
+            left: max(84px, calc(env(safe-area-inset-left) + 74px));
+            bottom: max(22px, env(safe-area-inset-bottom));
+            top: auto;
+            margin-left: 0;
+            margin-top: 0;
+            opacity: 0.72;
+        }
+        .stick-base.engaged {
+            opacity: 1 !important;
+            border-color: rgba(242, 190, 66, 0.75);
+        }
+        /* Subtle 360° compass ticks + upper jump arc cue */
+        .stick-jump-arc {
+            position: absolute;
+            inset: 4px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            border-top-color: rgba(242, 190, 66, 0.48);
+            pointer-events: none;
+        }
+        .stick-nub {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 44px;
+            height: 44px;
+            margin-left: -22px;
+            margin-top: -22px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #f5cb62, #c98b1e);
+            border: 1.5px solid rgba(255, 245, 220, 0.75);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+            pointer-events: none;
+        }
+
+        /* Mode B: Classic Slide-Friendly Buttons */
+        #classicLeftGroup {
+            position: absolute;
+            bottom: max(18px, env(safe-area-inset-bottom));
+            left: max(16px, env(safe-area-inset-left));
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            pointer-events: none;
+            transform-origin: bottom left;
+            transform: scale(var(--touch-scale));
+        }
+        #classicLeftGroup.active { display: flex; }
+        .classic-row {
+            display: flex;
+            gap: 8px;
+            pointer-events: none;
+        }
+        .slide-pad {
+            pointer-events: auto;
+            display: flex;
+            gap: 8px;
+            padding: 5px;
+            border-radius: 999px;
+            background: rgba(10, 18, 24, 0.5);
+            border: 1.5px solid rgba(216, 226, 232, 0.24);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+        }
+
+        /* Shared Right-Side Action Buttons (JUMP & Context-Aware HOLD/USE) */
+        .touch-group-right {
+            position: absolute;
+            bottom: max(20px, env(safe-area-inset-bottom));
+            right: max(18px, env(safe-area-inset-right));
+            display: flex;
+            align-items: flex-end;
+            gap: 14px;
+            pointer-events: none;
+            transform-origin: bottom right;
+            transform: scale(var(--touch-scale));
+        }
+
+        .t-btn {
+            pointer-events: auto;
+            width: 66px;
+            height: 66px;
+            border-radius: 50%;
+            background: rgba(10, 18, 24, 0.58);
+            border: 1.5px solid rgba(216, 226, 232, 0.28);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            color: rgba(235, 242, 247, 0.92);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 9px;
+            font-weight: 600;
+            letter-spacing: 0.1em;
+            transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+            cursor: pointer;
+        }
+        .t-btn.pad-half { width: 54px; height: 54px; background: transparent; border-color: transparent; }
+        .t-btn.small { width: 52px; height: 52px; }
+        .t-btn.hold-btn { width: 62px; height: 62px; }
+
+        /* Dynamic Ochre-Gold Glow when near ANY interactable object */
+        .t-btn.context-ready {
+            background: rgba(212, 155, 42, 0.34);
+            border-color: var(--accent-bright);
+            color: #fff6db;
+            box-shadow: 0 0 22px rgba(242, 190, 66, 0.55);
+            animation: holdPulse 1.4s ease-in-out infinite;
+        }
+        @keyframes holdPulse {
+            0%, 100% { box-shadow: 0 0 18px rgba(242, 190, 66, 0.45); }
+            50% { box-shadow: 0 0 28px rgba(242, 190, 66, 0.8); }
+        }
+        .t-btn.pressed {
+            background: rgba(242, 190, 66, 0.48);
+            border-color: #fff;
+            color: #fff;
+            transform: scale(0.92);
+            box-shadow: 0 0 24px rgba(242, 190, 66, 0.72);
+            animation: none;
+        }
+        .t-btn svg {
+            width: 22px;
+            height: 22px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2.1;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            margin-bottom: 2px;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+    <div class="vignette"></div>
+
+    <!-- Sector Title Toast -->
+    <div id="sectorBanner">
+        <div class="sec-num" id="sectorNumText">SECTOR 01</div>
+        <div class="sec-name" id="sectorNameText">THE RAIN WOODS</div>
+    </div>
+
+    <!-- Checkpoint Saved Toast -->
+    <div id="checkpointToast">
+        <span class="cp-dot"></span>
+        <span>CHECKPOINT SAVED</span>
+    </div>
+
+    <!-- Contextual Hint Banner -->
+    <div id="hintBanner">
+        <strong>SIGNAL HINT</strong>
+        <span id="hintText">Drag diagonally up-right on the 360° stick to leap forward.</span>
+    </div>
+
+    <!-- Top-Right HUD Controls -->
+    <div id="topControls">
+        <button class="icon-btn hidden-btn" id="btnHint" title="Sector Hint" aria-label="Show Hint">
+            <svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+        </button>
+        <button class="icon-btn" id="btnMute" title="Mute / Unmute" aria-label="Mute or Unmute">
+            <svg id="iconSoundOn" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <svg id="iconSoundOff" viewBox="0 0 24 24" style="display:none;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+        <button class="icon-btn" id="btnMenu" title="Pause / Menu" aria-label="Pause Menu">
+            <svg viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+    </div>
+
+    <!-- =====================================================================
+         LIVE TITLE OVERLAY
+         ===================================================================== -->
+    <div id="titleOverlay">
+        <div class="game-title">HOLLOW SIGNAL</div>
+        <div class="game-subtitle">THE RELAY DIRECTORATE</div>
+        <div class="title-actions">
+            <button class="cinematic-btn primary" id="btnContinueGame">PLAY</button>
+            <button class="cinematic-btn" id="btnNewGame">NEW GAME</button>
+            <div class="title-secondary-row">
+                <button class="cinematic-btn" id="btnTitleChapters">SECTORS</button>
+                <button class="cinematic-btn" id="btnTitleSettings">SETTINGS</button>
+            </div>
+        </div>
+        <div class="title-footer">
+            <span>v2.1.0</span>
+            <span>•</span>
+            <button class="link-btn" id="btnTitleLegal">LEGAL &amp; INFO</button>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         FIRST-LAUNCH CONSENT MODAL
+         ===================================================================== -->
+    <div class="modal-backdrop high-z" id="consentModal">
+        <div class="modal-card">
+            <div class="modal-title">WELCOME TO HOLLOW SIGNAL</div>
+            <div class="advisory-box">
+                <strong>Photosensitivity &amp; Atmospheric Advisory</strong>
+                This experience features dark industrial environments, sweeping searchlights, sonic shockwaves, and occasional electrical flashes. Headphones are recommended.
+            </div>
+            <p class="modal-sub">
+                <strong>Offline-First Privacy:</strong> Hollow Signal collects <strong>zero personal data</strong>, includes no ads or third-party trackers, and saves your progress strictly on your device. By continuing, you accept our Privacy Policy and Terms of Service.
+            </p>
+            <div class="modal-actions">
+                <button class="cinematic-btn primary" id="btnAcceptConsent">ACCEPT &amp; CONTINUE</button>
+                <button class="cinematic-btn" id="btnConsentViewLegal">READ PRIVACY &amp; TERMS</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         PORTRAIT ORIENTATION PROMPT
+         ===================================================================== -->
+    <div id="orientationOverlay">
+        <svg class="rotate-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="2" width="12" height="20" rx="2"/>
+            <line x1="12" y1="18" x2="12.01" y2="18"/>
+        </svg>
+        <div class="modal-title" style="margin-bottom:8px;">ROTATE TO LANDSCAPE</div>
+        <p class="modal-sub" style="max-width:300px; text-align:center;">
+            Rotate your device horizontally for the intended cinematic framing and 360° touch controls.
+        </p>
+        <button class="cinematic-btn" id="btnContinuePortrait">CONTINUE ANYWAY</button>
+    </div>
+
+    <!-- =====================================================================
+         PAUSE MENU MODAL
+         ===================================================================== -->
+    <div class="modal-backdrop" id="pauseModal">
+        <div class="modal-card">
+            <div class="modal-title">PAUSED</div>
+            <div class="modal-actions">
+                <button class="cinematic-btn primary" id="btnResume">RESUME</button>
+                <button class="cinematic-btn" id="btnRestartCheckpoint">RESTART CHECKPOINT</button>
+                <button class="cinematic-btn" id="btnRestartSector">RESTART SECTOR</button>
+                <button class="cinematic-btn" id="btnPauseChapters">SECTOR SELECT (12)</button>
+                <button class="cinematic-btn" id="btnPauseSettings">SETTINGS</button>
+                <button class="cinematic-btn" id="btnPauseLegal">LEGAL &amp; INFO</button>
+                <button class="cinematic-btn" id="btnPauseTitle">MAIN MENU</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         SECTOR SELECT MODAL
+         ===================================================================== -->
+    <div class="modal-backdrop" id="sectorModal">
+        <div class="modal-card">
+            <div class="modal-title">SECTOR SELECT</div>
+            <div class="sector-list" id="sectorListContainer"></div>
+            <div class="modal-actions">
+                <button class="cinematic-btn" id="btnCloseSectors">BACK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         SETTINGS MODAL (EVERY OPTION WORKS IN REAL TIME)
+         ===================================================================== -->
+    <div class="modal-backdrop" id="settingsModal">
+        <div class="modal-card">
+            <div class="modal-title">SETTINGS</div>
+
+            <div class="section-hdr">TOUCH &amp; CONTROLS</div>
+            <div class="setting-row">
+                <span class="setting-label">Control Scheme</span>
+                <div class="seg-group" id="segControlScheme">
+                    <button class="seg-btn" data-val="stick">360° Stick</button>
+                    <button class="seg-btn" data-val="buttons">Classic</button>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Touch Stick Position</span>
+                <div class="seg-group" id="segStickPos">
+                    <button class="seg-btn" data-val="floating">Floating</button>
+                    <button class="seg-btn" data-val="fixed">Fixed</button>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Grab / Hold Mode</span>
+                <div class="seg-group" id="segGrabMode">
+                    <button class="seg-btn" data-val="hold">Hold</button>
+                    <button class="seg-btn" data-val="toggle">Tap Toggle</button>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Touch Control Size</span>
+                <div class="setting-control">
+                    <input type="range" id="setTouchSize" min="75" max="135" value="100">
+                    <span class="setting-val" id="valTouchSize">100%</span>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Touch Control Opacity</span>
+                <div class="setting-control">
+                    <input type="range" id="setTouchOpacity" min="25" max="100" value="82">
+                    <span class="setting-val" id="valTouchOpacity">82%</span>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Show Touch on Desktop</span>
+                <div class="seg-group" id="segDesktopTouch">
+                    <button class="seg-btn" data-val="on">On</button>
+                    <button class="seg-btn" data-val="off">Off</button>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Haptic Feedback</span>
+                <div class="seg-group" id="segHaptics">
+                    <button class="seg-btn" data-val="on">On</button>
+                    <button class="seg-btn" data-val="off">Off</button>
+                </div>
+            </div>
+
+            <div class="section-hdr">AUDIO</div>
+            <div class="setting-row">
+                <span class="setting-label">Master Volume</span>
+                <div class="setting-control">
+                    <input type="range" id="setMasterVol" min="0" max="100" value="80">
+                    <span class="setting-val" id="valMasterVol">80%</span>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Ambient &amp; Music</span>
+                <div class="setting-control">
+                    <input type="range" id="setAmbVol" min="0" max="100" value="75">
+                    <span class="setting-val" id="valAmbVol">75%</span>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Sound Effects</span>
+                <div class="setting-control">
+                    <input type="range" id="setSfxVol" min="0" max="100" value="90">
+                    <span class="setting-val" id="valSfxVol">90%</span>
+                </div>
+            </div>
+
+            <div class="section-hdr">DISPLAY &amp; QA</div>
+            <div class="setting-row">
+                <span class="setting-label">Graphics Quality</span>
+                <div class="seg-group" id="segGraphics">
+                    <button class="seg-btn" data-val="high">High</button>
+                    <button class="seg-btn" data-val="low">Low</button>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Camera Shake</span>
+                <div class="seg-group" id="segShake">
+                    <button class="seg-btn" data-val="on">On</button>
+                    <button class="seg-btn" data-val="off">Off</button>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Unlock All Sectors (QA)</span>
+                <div class="seg-group" id="segUnlockAll">
+                    <button class="seg-btn" data-val="off">Off</button>
+                    <button class="seg-btn" data-val="on">On</button>
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button class="cinematic-btn danger" id="btnDeleteDataPrompt">DELETE ALL SAVED DATA</button>
+                <button class="cinematic-btn primary" id="btnCloseSettings">DONE</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         LEGAL & INFO CENTER MODAL
+         ===================================================================== -->
+    <div class="modal-backdrop high-z" id="legalModal">
+        <div class="modal-card">
+            <div class="modal-title">LEGAL &amp; INFO CENTER</div>
+            <div class="tab-bar">
+                <button class="tab-btn active" data-tab="privacy">Privacy</button>
+                <button class="tab-btn" data-tab="terms">Terms</button>
+                <button class="tab-btn" data-tab="credits">Credits</button>
+            </div>
+            <div class="legal-body" id="legalContent"></div>
+            <div class="modal-actions">
+                <button class="cinematic-btn primary" id="btnCloseLegal">CLOSE</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         CONFIRMATION MODAL
+         ===================================================================== -->
+    <div class="modal-backdrop high-z" id="confirmModal">
+        <div class="modal-card" style="max-width:360px; text-align:center;">
+            <div class="modal-title" id="confirmTitle">CONFIRM</div>
+            <p class="modal-sub" id="confirmDesc">Are you sure?</p>
+            <div class="modal-actions row">
+                <button class="cinematic-btn" id="btnConfirmCancel">CANCEL</button>
+                <button class="cinematic-btn danger" id="btnConfirmOk">CONFIRM</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         DAWN SHORELINE VICTORY & CREDITS MODAL
+         ===================================================================== -->
+    <div class="modal-backdrop" id="endingModal">
+        <div class="modal-card" style="text-align:center;">
+            <div class="modal-title" style="letter-spacing:0.32em;">THE SHORELINE</div>
+            <div style="font-size:11px; letter-spacing:0.24em; color:var(--accent-bright); margin-top:-8px;">THE SIGNAL HAS FALLEN SILENT</div>
+            <div class="ending-stats">
+                <div class="stat-box">
+                    <div class="stat-val" id="endTimeVal">00:00</div>
+                    <div class="stat-lbl">DURATION</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-val" id="endDetectionsVal">0</div>
+                    <div class="stat-lbl">DETECTIONS</div>
+                </div>
+            </div>
+            <p class="modal-sub" style="text-align:center; margin-bottom:10px;">
+                <strong>HOLLOW SIGNAL — v2.1.0</strong><br>
+                Created by [Developer Name]<br>
+                Original 12-Sector 2.5D Engine &amp; Procedural Web Audio<br>
+                Support: [support@yourdomain.com]
+            </p>
+            <div class="modal-actions">
+                <button class="cinematic-btn primary" id="btnPlayAgain">PLAY AGAIN</button>
+                <button class="cinematic-btn" id="btnEndChapters">SECTOR SELECT</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         TOUCH CONTROLS OVERLAY (360° ANALOG STICK + CLASSIC BUTTONS)
+         ===================================================================== -->
+    <div id="touchOverlay">
+        <!-- Mode A: 360° Analog Stick (Left 62%) -->
+        <div id="stickZone">
+            <div class="stick-base floating-idle" id="stickBase">
+                <div class="stick-jump-arc"></div>
+                <div class="stick-nub" id="stickNub"></div>
+            </div>
+        </div>
+
+        <!-- Mode B: Classic Slide-Friendly Buttons (Left) -->
+        <div id="classicLeftGroup">
+            <div class="t-btn small" id="btnClassicUp" data-classic="up" aria-label="Swim Up or Climb">
+                <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>
+                <span>UP</span>
+            </div>
+            <div class="classic-row">
+                <div class="slide-pad" id="classicSlidePad">
+                    <div class="t-btn pad-half" id="btnClassicLeft" aria-label="Move Left">
+                        <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+                    </div>
+                    <div class="t-btn pad-half" id="btnClassicRight" aria-label="Move Right">
+                        <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+                    </div>
+                </div>
+                <div class="t-btn small" id="btnClassicDown" data-classic="down" aria-label="Crouch or Dive">
+                    <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                    <span>HIDE</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right-Side Action Buttons (Always available in both Touch modes) -->
+        <div class="touch-group-right">
+            <div class="t-btn hold-btn" id="btnTouchHold" aria-label="Hold or Use">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>
+                <span id="lblTouchHold">HOLD</span>
+            </div>
+            <div class="t-btn" id="btnTouchJump" aria-label="Jump">
+                <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>
+                <span>JUMP</span>
+            </div>
+        </div>
+    </div>
+
+<script>
+/**
+ * ============================================================================
+ * HOLLOW SIGNAL — v2.1.0
+ * Complete 12-Sector Atmospheric 2.5D Stealth Puzzle-Platformer
+ * True 360° Analog Touch Stick + Diagonal Jump-Forward + Reliable Hold/Interact
+ * ============================================================================
+ */
+(() => {
+    'use strict';
+
+    /* =========================================================================
+       1. PERSISTENT SAVE DATA & SETTINGS
+       ========================================================================= */
+    const STORAGE_KEY = 'hollow_signal_v2_1';
+    const DEFAULT_SAVE = {
+        consentAccepted: false,
+        unlockedSector: 0,
+        lastSector: 0,
+        completedSectors: [],
+        settings: {
+            controlScheme: 'stick',    // 'stick' (360° Touch Stick) | 'buttons' (Classic)
+            stickPos: 'floating',      // 'floating' | 'fixed'
+            grabMode: 'hold',          // 'hold' | 'toggle'
+            touchSize: 100,            // 75..135 (%)
+            touchOpacity: 82,          // 25..100 (%)
+            desktopTouch: true,        // ON by default so desktop users can test immediately
+            haptics: true,
+            masterVol: 80,
+            ambVol: 75,
+            sfxVol: 90,
+            muted: false,
+            graphics: 'high',          // 'high' | 'low'
+            shake: true,
+            unlockAll: false
+        }
+    };
+
+    let saveData = JSON.parse(JSON.stringify(DEFAULT_SAVE));
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+            const p = JSON.parse(raw);
+            saveData = { ...DEFAULT_SAVE, ...p, settings: { ...DEFAULT_SAVE.settings, ...(p.settings || {}) } };
+        }
+    } catch (e) {}
+
+    function persistSave() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
+    }
+
+    function triggerHaptic(ms = 12) {
+        if (saveData.settings.haptics && navigator.vibrate) {
+            try { navigator.vibrate(ms); } catch (e) {}
+        }
+    }
+
+    /* =========================================================================
+       2. PROCEDURAL WEB AUDIO ENGINE (AUTO-PAUSE ON TAB HIDE)
+       ========================================================================= */
+    class SoundEngine {
+        constructor() {
+            this.ctx = null;
+            this.initialized = false;
+            this.masterGain = null;
+            this.sfxGain = null;
+            this.ambGain = null;
+            this.droneOsc1 = null;
+            this.droneOsc2 = null;
+            this.rainFilter = null;
+            this.rainGain = null;
+            this.scrapeGain = null;
+            this.humGain = null;
+        }
+
+        init() {
+            if (this.initialized) {
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+                return;
+            }
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioCtx();
+
+                this.masterGain = this.ctx.createGain();
+                this.sfxGain = this.ctx.createGain();
+                this.ambGain = this.ctx.createGain();
+                this.sfxGain.connect(this.masterGain);
+                this.ambGain.connect(this.masterGain);
+                this.masterGain.connect(this.ctx.destination);
+
+                // Biome Drone
+                const droneFilter = this.ctx.createBiquadFilter();
+                droneFilter.type = 'lowpass';
+                droneFilter.frequency.value = 140;
+                const droneGain = this.ctx.createGain();
+                droneGain.gain.value = 0.22;
+                droneFilter.connect(droneGain);
+                droneGain.connect(this.ambGain);
+
+                this.droneOsc1 = this.ctx.createOscillator();
+                this.droneOsc1.type = 'sine';
+                this.droneOsc1.frequency.value = 46;
+                this.droneOsc1.connect(droneFilter);
+                this.droneOsc1.start();
+
+                this.droneOsc2 = this.ctx.createOscillator();
+                this.droneOsc2.type = 'triangle';
+                this.droneOsc2.frequency.value = 46.6;
+                this.droneOsc2.connect(droneFilter);
+                this.droneOsc2.start();
+
+                // White Noise Buffer (Rain + Crate Scrape)
+                const bufSize = this.ctx.sampleRate * 2;
+                const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                const data = noiseBuf.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+                const rainSrc = this.ctx.createBufferSource();
+                rainSrc.buffer = noiseBuf; rainSrc.loop = true;
+                this.rainFilter = this.ctx.createBiquadFilter();
+                this.rainFilter.type = 'bandpass';
+                this.rainFilter.frequency.value = 920;
+                this.rainFilter.Q.value = 0.6;
+                this.rainGain = this.ctx.createGain();
+                this.rainGain.gain.value = 0.05;
+                rainSrc.connect(this.rainFilter);
+                this.rainFilter.connect(this.rainGain);
+                this.rainGain.connect(this.ambGain);
+                rainSrc.start();
+
+                const scrapeSrc = this.ctx.createBufferSource();
+                scrapeSrc.buffer = noiseBuf; scrapeSrc.loop = true;
+                const scrapeFilter = this.ctx.createBiquadFilter();
+                scrapeFilter.type = 'lowpass';
+                scrapeFilter.frequency.value = 300;
+                this.scrapeGain = this.ctx.createGain();
+                this.scrapeGain.gain.value = 0;
+                scrapeSrc.connect(scrapeFilter);
+                scrapeFilter.connect(this.scrapeGain);
+                this.scrapeGain.connect(this.sfxGain);
+                scrapeSrc.start();
+
+                const humOsc = this.ctx.createOscillator();
+                humOsc.type = 'sawtooth';
+                humOsc.frequency.value = 104;
+                const humFilter = this.ctx.createBiquadFilter();
+                humFilter.type = 'lowpass';
+                humFilter.frequency.value = 230;
+                this.humGain = this.ctx.createGain();
+                this.humGain.gain.value = 0;
+                humOsc.connect(humFilter);
+                humFilter.connect(this.humGain);
+                this.humGain.connect(this.ambGain);
+                humOsc.start();
+
+                this.initialized = true;
+                this.applyVolumes();
+            } catch (e) {}
+        }
+
+        applyVolumes() {
+            if (!this.initialized || !this.ctx) return;
+            const s = saveData.settings, t = this.ctx.currentTime;
+            this.masterGain.gain.setTargetAtTime(s.muted ? 0 : s.masterVol / 100, t, 0.04);
+            this.sfxGain.gain.setTargetAtTime(s.sfxVol / 100, t, 0.04);
+            this.ambGain.gain.setTargetAtTime(s.ambVol / 100, t, 0.04);
+        }
+
+        setBiomeTone(freq, rainAmt, underwater = false) {
+            if (!this.initialized || !this.ctx) return;
+            const t = this.ctx.currentTime;
+            this.droneOsc1.frequency.setTargetAtTime(freq, t, 0.5);
+            this.droneOsc2.frequency.setTargetAtTime(freq + 0.6, t, 0.5);
+            this.rainFilter.frequency.setTargetAtTime(underwater ? 220 : 920, t, 0.14);
+            this.rainGain.gain.setTargetAtTime(rainAmt * (underwater ? 0.025 : 0.06), t, 0.2);
+        }
+
+        setScrape(val) {
+            if (!this.initialized || !this.scrapeGain) return;
+            this.scrapeGain.gain.setTargetAtTime(Math.min(0.16, val * 0.16), this.ctx.currentTime, 0.04);
+        }
+
+        setHum(val) {
+            if (!this.initialized || !this.humGain) return;
+            this.humGain.gain.setTargetAtTime(Math.min(0.08, val * 0.08), this.ctx.currentTime, 0.08);
+        }
+
+        tone(type, f1, f2, dur, vol) {
+            if (!this.initialized || saveData.settings.muted || !this.ctx || this.ctx.state !== 'running') return;
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f1, now);
+            if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), now + dur);
+            g.gain.setValueAtTime(vol, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+            osc.connect(g); g.connect(this.sfxGain);
+            osc.start(now); osc.stop(now + dur + 0.02);
+        }
+
+        playFootstep(surface = 'concrete') {
+            if (surface === 'mud') this.tone('triangle', 76 + Math.random() * 18, 32, 0.07, 0.09);
+            else if (surface === 'metal') this.tone('square', 178 + Math.random() * 28, 60, 0.055, 0.06);
+            else if (surface === 'water') this.tone('sine', 240 + Math.random() * 55, 90, 0.09, 0.08);
+            else this.tone('triangle', 102 + Math.random() * 24, 38, 0.06, 0.08);
+        }
+        playJump() { this.tone('sine', 112, 220, 0.11, 0.08); }
+        playLand() { this.tone('sine', 88, 28, 0.1, 0.15); }
+        playGrab() { this.tone('triangle', 160, 95, 0.07, 0.11); }
+        playSplash() { this.tone('triangle', 260, 72, 0.22, 0.14); }
+        playSwitch() { this.tone('square', 240, 82, 0.1, 0.12); }
+        playHalo(on) { this.tone('sine', on ? 220 : 380, on ? 440 : 180, 0.28, 0.12); }
+        playGravity() { this.tone('sine', 150, 320, 0.35, 0.14); }
+        playHoundGrowl() { this.tone('sawtooth', 92, 54, 0.24, 0.14); }
+        playPulseWarn() { this.tone('sine', 420, 280, 0.09, 0.07); }
+        playShockwaveBeat(beat) { this.tone('sine', 160 + beat * 55, 110, 0.11, 0.09); }
+        playShockwaveBlast() { this.tone('sawtooth', 95, 24, 0.65, 0.3); }
+        playAlertTick(lvl) { this.tone('sawtooth', 320 + lvl * 420, 300 + lvl * 400, 0.08, 0.07); }
+        playDeath() { this.tone('sawtooth', 190, 28, 0.42, 0.24); }
+        playCheckpoint() { this.tone('sine', 392, 523.25, 0.22, 0.07); }
+
+        playChord(freqs, dur = 2.4) {
+            if (!this.initialized || saveData.settings.muted || !this.ctx || this.ctx.state !== 'running') return;
+            const now = this.ctx.currentTime;
+            freqs.forEach((f, i) => {
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(f, now + i * 0.05);
+                g.gain.setValueAtTime(0.001, now);
+                g.gain.linearRampToValueAtTime(0.06, now + 0.35 + i * 0.05);
+                g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+                osc.connect(g); g.connect(this.sfxGain);
+                osc.start(now); osc.stop(now + dur + 0.1);
+            });
+        }
+        playSectorClear() { this.playChord([146.83, 174.61, 220, 261.63, 329.63], 2.2); }
+        playDawnChord() { this.playChord([196.0, 246.94, 293.66, 392.0, 493.88], 4.2); }
+    }
+    const sound = new SoundEngine();
+
+    // Auto-pause audio when app/tab is hidden
+    document.addEventListener('visibilitychange', () => {
+        if (!sound.ctx) return;
+        if (document.hidden) sound.ctx.suspend();
+        else if (gameMode === 'playing' || gameMode === 'title') sound.ctx.resume();
+    });
+
+    /* =========================================================================
+       3. GEOMETRY & RAY-CASTING
+       ========================================================================= */
+    function raySeg(rx, ry, rdx, rdy, x1, y1, x2, y2) {
+        const sx = x2 - x1, sy = y2 - y1;
+        const denom = rdx * sy - rdy * sx;
+        if (Math.abs(denom) < 1e-8) return null;
+        const qpx = x1 - rx, qpy = y1 - ry;
+        const t = (qpx * sy - qpy * sx) / denom;
+        const u = (qpx * rdy - qpy * rdx) / denom;
+        return (t >= 0 && u >= 0 && u <= 1) ? t : null;
+    }
+
+    function castRay(ox, oy, ang, maxD, rects) {
+        const dx = Math.cos(ang), dy = Math.sin(ang);
+        let minT = maxD;
+        for (let i = 0; i < rects.length; i++) {
+            const r = rects[i];
+            let t = raySeg(ox, oy, dx, dy, r.x, r.y, r.x + r.w, r.y); if (t !== null && t < minT) minT = t;
+            t = raySeg(ox, oy, dx, dy, r.x + r.w, r.y, r.x + r.w, r.y + r.h); if (t !== null && t < minT) minT = t;
+            t = raySeg(ox, oy, dx, dy, r.x + r.w, r.y + r.h, r.x, r.y + r.h); if (t !== null && t < minT) minT = t;
+            t = raySeg(ox, oy, dx, dy, r.x, r.y + r.h, r.x, r.y); if (t !== null && t < minT) minT = t;
+        }
+        return { x: ox + dx * minT, y: oy + dy * minT, dist: minT };
+    }
+
+    function rectOverlap(a, b) {
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    /* =========================================================================
+       4. COMPLETE 12-SECTOR CAMPAIGN (MATHEMATICALLY VERIFIED CLEARABLE)
+       Jump physics: vy = -560, g = 1450 => ~108px jump + 36px mantle = 144px reach
+       Max horizontal gap <= 140px
+       ========================================================================= */
+    const SECTORS = [
+        /* SECTOR 01 — THE RAIN WOODS */
+        {
+            id: 0, num: 'SECTOR 01', name: 'THE RAIN WOODS', biome: 'forest', droneFreq: 44, surface: 'mud',
+            hint: 'Drag diagonally up-right on the 360° stick to leap over fallen timber. Crouch behind boulders to evade the patrol spotlight, then HOLD the crate to push it against the perimeter wall.',
+            width: 3000, spawn: { x: 100, y: 460 }, rainIntensity: 1.0, exitX: 2840,
+            diegeticHints: [
+                { x: 190, y: 380, text: '360° STICK  ◄ ►' },
+                { x: 520, y: 390, text: 'DIAGONAL UP-RIGHT TO LEAP  ↗' },
+                { x: 1120, y: 405, text: 'TILT DOWN TO HIDE  ▼' },
+                { x: 1980, y: 405, text: 'HOLD TO PUSH / PULL CRATE' }
+            ],
+            solids: [
+                { x: -100, y: 460, w: 460, h: 300 },
+                { x: 360, y: 500, w: 2740, h: 260 },
+                { x: -100, y: 0, w: 100, h: 600 },
+                { x: 3000, y: 0, w: 120, h: 700 },
+                { x: 520, y: 458, w: 68, h: 42 },   // Fallen timber 1
+                { x: 760, y: 438, w: 74, h: 62 },   // Fallen timber 2
+                { x: 2240, y: 375, w: 260, h: 125 } // Perimeter wall (125px high -> crate makes it easy)
+            ],
+            covers: [
+                { x: 1080, y: 454, w: 110, h: 46 }, // Boulder 1
+                { x: 1460, y: 454, w: 110, h: 46 }  // Boulder 2
+            ],
+            crates: [{ x: 1960, y: 452, w: 48, h: 48 }],
+            lights: [
+                { type: 'sweeper', x: 1320, y: 175, minAngle: 1.08, maxAngle: 2.06, speed: 0.68, phase: 0, halfAngle: 0.16, range: 500 }
+            ],
+            checkpoints: [{ x: 960, y: 500 }, { x: 1840, y: 500 }]
+        },
+
+        /* SECTOR 02 — THE OUTER FENCE */
+        {
+            id: 1, num: 'SECTOR 02', name: 'THE OUTER FENCE', biome: 'industrial', droneFreq: 48, surface: 'concrete',
+            hint: 'Pull the hidden crate left or push it right to climb onto the guard shack. Flip the breaker lever with HOLD to shut down the tower searchlight and open the access hatch.',
+            width: 2950, spawn: { x: 100, y: 500 }, rainIntensity: 0.85, exitX: 2790,
+            solids: [
+                { x: -100, y: 500, w: 3150, h: 240 },
+                { x: -100, y: 0, w: 100, h: 600 },
+                { x: 2950, y: 0, w: 120, h: 600 },
+                { x: 1180, y: 380, w: 320, h: 120 }, // Guard shack
+                { x: 2380, y: 120, w: 570, h: 240 }
+            ],
+            covers: [
+                { x: 460, y: 454, w: 105, h: 46 },
+                { x: 1780, y: 454, w: 110, h: 46 }
+            ],
+            crates: [{ x: 940, y: 452, w: 48, h: 48 }],
+            lights: [
+                { id: 'towerLight2', type: 'sweeper', x: 1920, y: 155, minAngle: 1.1, maxAngle: 2.04, speed: 0.8, phase: 0.4, halfAngle: 0.16, range: 520, enabled: true }
+            ],
+            hazards: [
+                { id: 'fence2', x: 640, y: 492, w: 140, h: 10, active: true, powered: true, pulsing: true, pulsePeriod: 3.4, type: 'electric_rail' }
+            ],
+            levers: [{ id: 'breaker2', x: 1340, y: 344, targetLight: 'towerLight2', targetDoor: 'door2', activated: false }],
+            doors: [{ id: 'door2', x: 2430, y: 360, w: 28, h: 140, openY: 225, closedY: 360, open: false }],
+            wires: [{ from: { x: 1340, y: 380 }, to: { x: 2444, y: 380 }, sourceId: 'breaker2' }],
+            checkpoints: [{ x: 860, y: 500 }, { x: 1620, y: 500 }]
+        },
+
+        /* SECTOR 03 — THE DEAD ORCHARD */
+        {
+            id: 2, num: 'SECTOR 03', name: 'THE DEAD ORCHARD', biome: 'orchard', droneFreq: 42, surface: 'mud',
+            hint: 'Sprint right across the barn platforms when the Hound-Unit pursues you! Crouch behind cover to evade the patrol drone, then flip the barn lift lever with HOLD to escape.',
+            width: 3100, spawn: { x: 100, y: 500 }, rainIntensity: 0.55, exitX: 2940,
+            solids: [
+                { x: -100, y: 500, w: 3300, h: 240 },
+                { x: -100, y: 0, w: 100, h: 600 },
+                { x: 3100, y: 0, w: 120, h: 600 },
+                { x: 620, y: 430, w: 180, h: 70 },
+                { x: 930, y: 390, w: 220, h: 110 },
+                { x: 2480, y: 340, w: 620, h: 160 }
+            ],
+            covers: [
+                { x: 1520, y: 454, w: 110, h: 46 },
+                { x: 1840, y: 454, w: 110, h: 46 }
+            ],
+            hounds: [{ x: 240, y: 466, triggerX: 380, stopX: 1180, speed: 235, active: false, dir: 1 }],
+            lights: [
+                { type: 'drone', x: 1700, y: 210, minX: 1420, maxX: 2040, speed: 115, dir: 1, angle: Math.PI / 2, halfAngle: 0.22, range: 360, enabled: true }
+            ],
+            levers: [{ id: 'lift3', x: 2140, y: 464, targetPlatform: 'barnLift3', activated: false }],
+            platforms: [{ id: 'barnLift3', x: 2280, y: 484, w: 140, h: 18, x1: 2280, y1: 484, x2: 2280, y2: 340, speed: 0.45, t: 0, locked: true }],
+            wires: [{ from: { x: 2140, y: 496 }, to: { x: 2350, y: 496 }, sourceId: 'lift3' }],
+            checkpoints: [{ x: 1260, y: 500 }, { x: 2060, y: 500 }]
+        },
+
+        /* SECTOR 04 — THE FREIGHT YARD */
+        {
+            id: 3, num: 'SECTOR 04', name: 'THE FREIGHT YARD', biome: 'industrial', droneFreq: 52, surface: 'metal',
+            hint: 'Use HOLD to push and pull both freight crates onto the two floor pressure plates while timing the sweeping searchlights to open the blast gate.',
+            width: 3050, spawn: { x: 100, y: 500 }, rainIntensity: 0.4, exitX: 2890,
+            solids: [
+                { x: -100, y: 500, w: 3250, h: 240 },
+                { x: -100, y: 0, w: 100, h: 600 },
+                { x: 3050, y: 0, w: 120, h: 600 },
+                { x: 1140, y: 380, w: 260, h: 120 },
+                { x: 2180, y: 120, w: 140, h: 240 }
+            ],
+            covers: [{ x: 640, y: 454, w: 110, h: 46 }],
+            crates: [
+                { x: 880, y: 452, w: 48, h: 48 },
+                { x: 1240, y: 332, w: 48, h: 48 }
+            ],
+            plates: [
+                { id: 'p4a', x: 1620, y: 492, w: 72, h: 8, targetDoor: 'door4', requireBoth: 'p4b', active: false },
+                { id: 'p4b', x: 1860, y: 492, w: 72, h: 8, targetDoor: 'door4', requireBoth: 'p4a', active: false }
+            ],
+            doors: [{ id: 'door4', x: 2225, y: 360, w: 28, h: 140, openY: 225, closedY: 360, open: false }],
+            lights: [
+                { type: 'sweeper', x: 700, y: 165, minAngle: 1.1, maxAngle: 2.04, speed: 0.72, phase: 0, halfAngle: 0.16, range: 520, enabled: true },
+                { type: 'sweeper', x: 1760, y: 165, minAngle: 1.15, maxAngle: 1.98, speed: 0.65, phase: 1.4, halfAngle: 0.15, range: 510, enabled: true }
+            ],
+            platforms: [{ x: 990, y: 486, w: 110, h: 16, x1: 990, y1: 486, x2: 990, y2: 380, speed: 0.48, t: 0 }],
+            wires: [
+                { from: { x: 1656, y: 498 }, to: { x: 2239, y: 498 }, sourceId: 'p4a' },
+                { from: { x: 1896, y: 498 }, to: { x: 2239, y: 498 }, sourceId: 'p4b' }
+            ],
+            checkpoints: [{ x: 820, y: 500 }, { x: 2340, y: 500 }]
+        },
+
+        /* SECTOR 05 — THE FLOODED CONDUIT */
+        {
+            id: 4, num: 'SECTOR 05', name: 'THE FLOODED CONDUIT', biome: 'sewer', droneFreq: 40, surface: 'water',
+            hint: 'Swim in full 360° using the analog stick! Surface inside air pockets to refill your oxygen ring, flip the submerged lever with HOLD, and wait for electric water pulses to fade.',
+            width: 3150, spawn: { x: 100, y: 460 }, rainIntensity: 0.2, exitX: 2990,
+            solids: [
+                { x: -100, y: 460, w: 420, h: 320 },
+                { x: 320, y: 650, w: 2280, h: 150 },
+                { x: 2600, y: 460, w: 650, h: 320 },
+                { x: -100, y: 0, w: 100, h: 700 },
+                { x: 3150, y: 0, w: 120, h: 700 },
+                { x: 800, y: 200, w: 120, h: 320 },
+                { x: 1560, y: 200, w: 120, h: 310 }
+            ],
+            waters: [{ x: 320, y: 465, w: 2280, h: 190 }],
+            levers: [{ id: 'flood5', x: 1380, y: 614, targetDoor: 'door5', activated: false }],
+            doors: [{ id: 'door5', x: 1605, y: 510, w: 28, h: 140, openY: 380, closedY: 510, open: false }],
+            hazards: [
+                { id: 'elec5', x: 1900, y: 465, w: 500, h: 185, active: true, powered: true, pulsing: true, pulsePeriod: 4.5, type: 'electric_water' }
+            ],
+            wires: [{ from: { x: 1380, y: 644 }, to: { x: 1619, y: 644 }, sourceId: 'flood5' }],
+            checkpoints: [{ x: 1060, y: 465 }, { x: 1780, y: 465 }]
+        },
+
+        /* SECTOR 06 — THE SUNKEN ARCHIVE */
+        {
+            id: 5, num: 'SECTOR 06', name: 'THE SUNKEN ARCHIVE', biome: 'sewer', droneFreq: 38, surface: 'water',
+            hint: 'Dive underwater and flip the submerged bulkhead lever with HOLD to release the buoyant crate. Swim it right under the high catwalk, climb onto it, and leap up past the scanner.',
+            width: 3100, spawn: { x: 100, y: 460 }, rainIntensity: 0.1, exitX: 2940,
+            solids: [
+                { x: -100, y: 460, w: 360, h: 320 },
+                { x: 260, y: 650, w: 2240, h: 150 },
+                { x: 2500, y: 375, w: 700, h: 425 },
+                { x: -100, y: 0, w: 100, h: 700 },
+                { x: 3100, y: 0, w: 120, h: 700 },
+                { x: 640, y: 350, w: 300, h: 130 }
+            ],
+            waters: [{ x: 260, y: 465, w: 2240, h: 190 }],
+            levers: [{ id: 'release6', x: 1180, y: 614, targetDoor: 'clamp6', activated: false }],
+            doors: [{ id: 'clamp6', x: 1340, y: 540, w: 90, h: 16, openY: 410, closedY: 540, open: false }],
+            crates: [{ x: 1356, y: 580, w: 58, h: 52, buoyant: true }],
+            lights: [
+                { type: 'drone', x: 1850, y: 230, minX: 1550, maxX: 2320, speed: 105, dir: 1, angle: Math.PI / 2, halfAngle: 0.2, range: 320, enabled: true }
+            ],
+            wires: [{ from: { x: 1180, y: 644 }, to: { x: 1385, y: 548 }, sourceId: 'release6' }],
+            checkpoints: [{ x: 1040, y: 465 }, { x: 2560, y: 375 }]
+        },
+
+        /* SECTOR 07 — THE RELAY HALL */
+        {
+            id: 6, num: 'SECTOR 07', name: 'THE RELAY HALL', biome: 'lab', droneFreq: 56, surface: 'concrete',
+            hint: 'Stand beneath the glowing cyan Signal Halo and press HOLD to link with the two Automatons behind the glass. Move them onto both pressure plates to unlock the vault, then press HOLD to unlink.',
+            width: 3000, spawn: { x: 100, y: 500 }, rainIntensity: 0.0, exitX: 2840,
+            solids: [
+                { x: -100, y: 500, w: 3200, h: 240 },
+                { x: -100, y: 0, w: 100, h: 600 },
+                { x: 3000, y: 0, w: 120, h: 600 },
+                { x: 1180, y: 140, w: 24, h: 360, glass: true },
+                { x: 2240, y: 120, w: 140, h: 240 }
+            ],
+            halos: [{ x: 740, y: 422, active: false }],
+            automatons: [
+                { x: 1420, y: 444, w: 24, h: 56, vx: 0, vy: 0, grounded: false, facing: 1 },
+                { x: 1640, y: 444, w: 24, h: 56, vx: 0, vy: 0, grounded: false, facing: 1 }
+            ],
+            plates: [
+                { id: 'p7a', x: 1760, y: 492, w: 76, h: 8, targetDoor: 'door7', requireBoth: 'p7b', active: false },
+                { id: 'p7b', x: 1980, y: 492, w: 76, h: 8, targetDoor: 'door7', requireBoth: 'p7a', active: false }
+            ],
+            doors: [{ id: 'door7', x: 2285, y: 360, w: 28, h: 140, openY: 225, closedY: 360, open: false }],
+            wires: [
+                { from: { x: 1798, y: 498 }, to: { x: 2299, y: 498 }, sourceId: 'p7a' },
+                { from: { x: 2018, y: 498 }, to: { x: 2299, y: 498 }, sourceId: 'p7b' }
+            ],
+            checkpoints: [{ x: 600, y: 500 }, { x: 2380, y: 500 }]
+        },
+
+        /* SECTOR 08 — THE MARCHING LINE */
+        {
+            id: 7, num: 'SECTOR 08', name: 'THE MARCHING LINE', biome: 'lab', droneFreq: 58, surface: 'metal',
+            hint: 'Blend into the marching Automatons. When a Biometric Scan Beam flashes amber and turns solid crimson, stand completely still until it clears, then continue right.',
+            width: 3100, spawn: { x: 100, y: 500 }, rainIntensity: 0.0, exitX: 2940,
+            solids: [
+                { x: -100, y: 500, w: 3300, h: 240 },
+                { x: -100, y: 0, w: 100, h: 600 },
+                { x: 3100, y: 0, w: 120, h: 600 }
+            ],
+            scanners: [
+                { x: 700, w: 260, period: 5.0, phase: 0 },
+                { x: 1420, w: 280, period: 5.0, phase: 1.5 },
+                { x: 2160, w: 280, period: 4.6, phase: 0.8 }
+            ],
+            marchers: [
+                { x: 400, y: 444, speed: 68 }, { x: 540, y: 444, speed: 68 },
+                { x: 1100, y: 444, speed: 68 }, { x: 1240, y: 444, speed: 68 },
+                { x: 1840, y: 444, speed: 68 }, { x: 1980, y: 444, speed: 68 }
+            ],
+            checkpoints: [{ x: 1120, y: 500 }, { x: 1880, y: 500 }]
+        },
+
+        /* SECTOR 09 — THE BLAST CORRIDOR */
+        {
+            id: 8, num: 'SECTOR 09', name: 'THE BLAST CORRIDOR', biome: 'blast', droneFreq: 45, surface: 'metal',
+            hint: 'Every 4.5 seconds a sonic shockwave fires from the left after 3 warning beats. Shelter on the right side of concrete blast shields, and HOLD the steel Shield-Crate to push it across the open gap!',
+            width: 3400, spawn: { x: 140, y: 500 }, rainIntensity: 0.35, exitX: 3240,
+            shockwave: { period: 4.5 },
+            solids: [
+                { x: -100, y: 500, w: 3600, h: 240 },
+                { x: -100, y: 0, w: 100, h: 600 },
+                { x: 3400, y: 0, w: 120, h: 600 },
+                { x: 2820, y: 120, w: 140, h: 240 }
+            ],
+            shields: [
+                { x: 500, y: 400, w: 32, h: 100 },
+                { x: 960, y: 400, w: 32, h: 100 },
+                { x: 1440, y: 400, w: 32, h: 100 },
+                { x: 2500, y: 400, w: 32, h: 100 }
+            ],
+            crates: [{ x: 1600, y: 422, w: 56, h: 78, isShield: true }],
+            levers: [{ id: 'blast9', x: 2620, y: 464, targetDoor: 'door9', activated: false }],
+            doors: [{ id: 'door9', x: 2865, y: 360, w: 28, h: 140, openY: 225, closedY: 360, open: false }],
+            wires: [{ from: { x: 2620, y: 496 }, to: { x: 2879, y: 496 }, sourceId: 'blast9' }],
+            checkpoints: [{ x: 1020, y: 500 }, { x: 1500, y: 500 }, { x: 2560, y: 500 }]
+        },
+
+        /* SECTOR 10 — THE INVERSION CHAMBER */
+        {
+            id: 9, num: 'SECTOR 10', name: 'THE INVERSION CHAMBER', biome: 'lab', droneFreq: 62, surface: 'metal',
+            hint: 'Flip the Polarity Lever with HOLD to invert gravity inside the cyan chamber. Float the crate up onto the ceiling pressure plate, then walk on the ceiling or swim 360° across the inverted pool.',
+            width: 3000, spawn: { x: 100, y: 500 }, rainIntensity: 0.0, exitX: 2840,
+            solids: [
+                { x: -100, y: 500, w: 3200, h: 240 },
+                { x: -100, y: 0, w: 100, h: 600 },
+                { x: 3000, y: 0, w: 120, h: 600 },
+                { x: 460, y: 150, w: 1540, h: 36 },
+                { x: 2260, y: 120, w: 140, h: 240 }
+            ],
+            gravityZones: [{ id: 'gz10', x: 580, y: 186, w: 1280, h: 314, inverted: false }],
+            waters: [{ x: 1420, y: 186, w: 380, h: 140 }],
+            crates: [{ x: 960, y: 452, w: 48, h: 48 }],
+            levers: [{ id: 'pol10', x: 500, y: 464, targetGravity: 'gz10', activated: false }],
+            plates: [{ id: 'p10', x: 1180, y: 186, w: 78, h: 8, ceiling: true, targetDoor: 'door10', active: false }],
+            doors: [{ id: 'door10', x: 2305, y: 360, w: 28, h: 140, openY: 225, closedY: 360, open: false }],
+            wires: [{ from: { x: 1219, y: 190 }, to: { x: 2319, y: 360 }, sourceId: 'p10' }],
+            checkpoints: [{ x: 420, y: 500 }, { x: 2040, y: 500 }]
+        },
+
+        /* SECTOR 11 — THE CORE REACTOR */
+        {
+            id: 10, num: 'SECTOR 11', name: 'THE CORE REACTOR', biome: 'core', droneFreq: 50, surface: 'metal',
+            hint: 'Sprint across the collapsing catwalks without stopping, hide behind bulkheads from the core searchlight, ride the lift, and sprint past the Hound-Unit to open the emergency elevator.',
+            width: 3400, spawn: { x: 100, y: 500 }, rainIntensity: 0.15, exitX: 3240,
+            solids: [
+                { x: -100, y: 500, w: 560, h: 240 },
+                { x: 1040, y: 500, w: 940, h: 240 },
+                { x: 2300, y: 500, w: 1200, h: 240 },
+                { x: -100, y: 0, w: 100, h: 600 },
+                { x: 3400, y: 0, w: 120, h: 600 },
+                { x: 2940, y: 120, w: 140, h: 240 }
+            ],
+            collapsibles: [
+                { x: 510, y: 500, w: 140, h: 20, timer: 0, fallen: false, triggered: false },
+                { x: 690, y: 500, w: 140, h: 20, timer: 0, fallen: false, triggered: false },
+                { x: 870, y: 500, w: 140, h: 20, timer: 0, fallen: false, triggered: false }
+            ],
+            covers: [
+                { x: 1280, y: 454, w: 105, h: 46 },
+                { x: 1620, y: 454, w: 105, h: 46 }
+            ],
+            lights: [
+                { type: 'sweeper', x: 1480, y: 150, minAngle: 1.05, maxAngle: 2.08, speed: 0.9, phase: 0, halfAngle: 0.16, range: 520, enabled: true }
+            ],
+            platforms: [{ x: 2010, y: 492, w: 120, h: 18, x1: 2010, y1: 492, x2: 2170, y2: 492, speed: 0.55, t: 0 }],
+            hounds: [{ x: 2420, y: 466, triggerX: 2520, stopX: 2940, speed: 238, active: false, dir: 1 }],
+            levers: [{ id: 'core11', x: 2840, y: 464, targetDoor: 'door11', activated: false }],
+            doors: [{ id: 'door11', x: 2985, y: 360, w: 28, h: 140, openY: 225, closedY: 360, open: false }],
+            hazards: [{ id: 'abyss11', x: 460, y: 650, w: 1840, h: 80, active: true, type: 'abyss' }],
+            wires: [{ from: { x: 2840, y: 496 }, to: { x: 2999, y: 496 }, sourceId: 'core11' }],
+            checkpoints: [{ x: 1100, y: 500 }, { x: 2340, y: 500 }]
+        },
+
+        /* SECTOR 12 — THE SURFACE ASCENT */
+        {
+            id: 11, num: 'SECTOR 12', name: 'THE SURFACE ASCENT', biome: 'finale', droneFreq: 54, surface: 'metal',
+            hint: 'Cross the collapsing escape bridge, flip the Surface Lift override with HOLD, and ride the elevator up into the golden-grey dawn mist.',
+            width: 2600, spawn: { x: 100, y: 500 }, rainIntensity: 0.7, exitX: 99999, isFinale: true,
+            solids: [
+                { x: -100, y: 500, w: 520, h: 240 },
+                { x: 1020, y: 500, w: 1680, h: 240 },
+                { x: -100, y: 0, w: 100, h: 600 },
+                { x: 2600, y: -1200, w: 120, h: 1800 }
+            ],
+            collapsibles: [
+                { x: 470, y: 500, w: 150, h: 20, timer: 0, fallen: false, triggered: false },
+                { x: 660, y: 500, w: 150, h: 20, timer: 0, fallen: false, triggered: false },
+                { x: 850, y: 500, w: 145, h: 20, timer: 0, fallen: false, triggered: false }
+            ],
+            levers: [{ id: 'finale12', x: 1260, y: 464, isFinaleTrigger: true, activated: false }],
+            platforms: [
+                { id: 'surfaceLift', x: 1460, y: 490, w: 280, h: 22, x1: 1460, y1: 490, x2: 1460, y2: -540, speed: 0.14, t: 0, locked: true, oneWay: true }
+            ],
+            hazards: [{ id: 'abyss12', x: 420, y: 650, w: 600, h: 80, active: true, type: 'abyss' }],
+            wires: [{ from: { x: 1260, y: 496 }, to: { x: 1600, y: 496 }, sourceId: 'finale12' }],
+            checkpoints: [{ x: 1080, y: 500 }]
+        }
+    ];
+
+    /* =========================================================================
+       5. ENGINE STATE, CANVAS & INPUT ABSTRACTION
+       ========================================================================= */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let viewW = window.innerWidth, viewH = window.innerHeight, dpr = 1;
+
+    function resizeCanvas() {
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        dpr = saveData.settings.graphics === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        canvas.style.width = viewW + 'px';
+        canvas.style.height = viewH + 'px';
+        checkOrientation();
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    let gameMode = 'title'; // 'title' | 'playing' | 'paused' | 'ending'
+    let currentSectorIndex = 0;
+    let world = null;
+    let totalPlayTime = 0;
+    let totalDetections = 0;
+    let portraitDismissed = false;
+
+    // Unified Input State (supports true 360° analog vector + digital buttons + keyboard + gamepad)
+    const input = {
+        // 360° Analog Stick vector
+        stickActive: false,
+        stickX: 0,      // -1..1
+        stickY: 0,      // -1..1
+        stickMag: 0,    // 0..1
+        stickJumpEdge: false,
+
+        // Digital inputs (Keyboard / Classic Buttons / Gamepad)
+        left: false,
+        right: false,
+        up: false,
+        down: false,
+        jumpBtn: false,
+        jumpPressed: false,
+        holdBtn: false,
+        holdPressed: false
+    };
+
+    const player = {
+        x: 100, y: 400, vx: 0, vy: 0, w: 24, h: 56,
+        facing: 1, grounded: false, crouching: false, inWater: false, oxygen: 1.0,
+        coyoteTimer: 0, jumpBuffer: 0, grabbedCrate: null, syncedHalo: null,
+        nearbyInteractable: null, // { type: 'crate'|'lever'|'halo', obj, label, x, y }
+        animTime: 0, stepPhase: 0, squashY: 1, cloakNodes: [],
+        checkpoint: { x: 100, y: 460 }, detectionMeter: 0, deadTimer: 0, alertTickTimer: 0,
+        gravDir: 1
+    };
+
+    const cam = { x: 240, y: 360, shake: 0, fadeAlpha: 0, fadeDir: 0, transitionCallback: null };
+
+    const rainDrops = [];
+    for (let i = 0; i < 120; i++) {
+        rainDrops.push({ x: Math.random() * 1600, y: Math.random() * 900, len: 12 + Math.random() * 18, speed: 480 + Math.random() * 260 });
+    }
+
+    function deepClone(o) { return JSON.parse(JSON.stringify(o)); }
+
+    function showToast(id, dur = 2400) {
+        const el = document.getElementById(id);
+        el.classList.add('visible');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove('visible'), dur);
+    }
+
+    function showSectorBanner(num, name) {
+        document.getElementById('sectorNumText').textContent = num;
+        document.getElementById('sectorNameText').textContent = name;
+        showToast('sectorBanner', 3600);
+    }
+
+    function loadSector(index, keepCheckpoint = false) {
+        currentSectorIndex = index;
+        saveData.lastSector = index;
+        if (index > saveData.unlockedSector) saveData.unlockedSector = Math.min(SECTORS.length - 1, index);
+        persistSave();
+
+        const def = SECTORS[index];
+        world = deepClone(def);
+        world.solids = world.solids || [];
+        world.covers = world.covers || [];
+        world.crates = world.crates || [];
+        world.lights = world.lights || [];
+        world.levers = world.levers || [];
+        world.plates = world.plates || [];
+        world.doors = world.doors || [];
+        world.platforms = world.platforms || [];
+        world.hazards = world.hazards || [];
+        world.waters = world.waters || [];
+        world.hounds = world.hounds || [];
+        world.halos = world.halos || [];
+        world.automatons = world.automatons || [];
+        world.scanners = world.scanners || [];
+        world.marchers = world.marchers || [];
+        world.shields = world.shields || [];
+        world.gravityZones = world.gravityZones || [];
+        world.collapsibles = world.collapsibles || [];
+        world.checkpoints = world.checkpoints || [];
+        world.wires = world.wires || [];
+        world.time = 0;
+        world.endingTriggered = false;
+        world.pulseWarned = false;
+        world.shockBeat = 0;
+        world.shockBlastAlpha = 0;
+
+        world.lights.forEach(l => {
+            if (l.type === 'sweeper') l.angle = (l.minAngle + l.maxAngle) * 0.5;
+            if (l.enabled === undefined) l.enabled = true;
+            l.alert = 0;
+        });
+        world.crates.forEach(c => { c.vx = 0; c.vy = 0; c.grounded = false; });
+        world.platforms.forEach(p => { p.prevX = p.x; p.prevY = p.y; p.dx = 0; p.dy = 0; });
+
+        const sp = keepCheckpoint ? player.checkpoint : def.spawn;
+        player.x = sp.x;
+        player.y = sp.y - 56;
+        player.vx = 0; player.vy = 0; player.h = 56;
+        player.crouching = false; player.grounded = false; player.inWater = false;
+        player.oxygen = 1.0; player.grabbedCrate = null; player.syncedHalo = null;
+        player.nearbyInteractable = null;
+        player.detectionMeter = 0; player.deadTimer = 0; player.squashY = 1; player.gravDir = 1;
+        if (!keepCheckpoint) player.checkpoint = { x: def.spawn.x, y: def.spawn.y };
+
+        player.cloakNodes = [];
+        for (let i = 0; i < 5; i++) player.cloakNodes.push({ x: player.x + 12, y: player.y + 18 + i * 5 });
+
+        cam.x = player.x + 80;
+        cam.y = player.y - 40;
+        document.getElementById('hintBanner').classList.remove('visible');
+        sound.setBiomeTone(def.droneFreq || 46, def.rainIntensity || 0, false);
+
+        if (gameMode === 'playing' && !keepCheckpoint) showSectorBanner(def.num, def.name);
+    }
+
+    function addShake(amt) {
+        if (!saveData.settings.shake) return;
+        cam.shake = Math.max(cam.shake, amt);
+    }
+
+    function triggerDeath() {
+        if (player.deadTimer > 0) return;
+        player.deadTimer = 0.5;
+        player.grabbedCrate = null;
+        player.syncedHalo = null;
+        totalDetections++;
+        addShake(14);
+        sound.playDeath();
+        triggerHaptic(45);
+    }
+
+    function respawnAtCheckpoint() {
+        const cp = { ...player.checkpoint };
+        loadSector(currentSectorIndex, true);
+        player.checkpoint = cp;
+        player.x = cp.x;
+        player.y = cp.y - 56;
+    }
+
+    /* =========================================================================
+       6. GENEROUS INTERACTION DETECTION & CONTEXT-AWARE HOLD BUTTON
+       ========================================================================= */
+    function findNearestInteractable() {
+        if (player.grabbedCrate) {
+            return { type: 'crate', obj: player.grabbedCrate, label: 'HOLDING', x: player.grabbedCrate.x + player.grabbedCrate.w / 2, y: player.grabbedCrate.y - 16 };
+        }
+        if (player.syncedHalo) {
+            return { type: 'halo', obj: player.syncedHalo, label: 'UNLINK', x: player.syncedHalo.x, y: player.syncedHalo.y - 22 };
+        }
+
+        const px = player.x + player.w * 0.5;
+        const py = player.y + player.h * 0.5;
+        let best = null, bestDist = 9999;
+
+        // 1. Levers (generous 72px reach)
+        for (let lv of world.levers) {
+            const d = Math.hypot(px - lv.x, py - (lv.y + 16));
+            if (d < 72 && d < bestDist) {
+                bestDist = d;
+                best = { type: 'lever', obj: lv, label: 'USE', x: lv.x, y: lv.y - 22 };
+            }
+        }
+        // 2. Signal Halos (generous 80px reach)
+        for (let h of world.halos) {
+            const d = Math.hypot(px - h.x, py - h.y);
+            if (d < 80 && d < bestDist) {
+                bestDist = d;
+                best = { type: 'halo', obj: h, label: 'LINK', x: h.x, y: h.y - 22 };
+            }
+        }
+        // 3. Physics Crates (generous 64px horizontal reach from crate edges, 56px vertical tolerance)
+        for (let cr of world.crates) {
+            const dx = Math.max(0, cr.x - (player.x + player.w), player.x - (cr.x + cr.w));
+            const dy = Math.abs((player.y + player.h) - (cr.y + cr.h));
+            if (dx <= 64 && (dy <= 56 || player.inWater)) {
+                const d = dx + dy * 0.5;
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = { type: 'crate', obj: cr, label: 'GRAB', x: cr.x + cr.w / 2, y: cr.y - 16 };
+                }
+            }
+        }
+        return best;
+    }
+
+    const btnTouchHold = document.getElementById('btnTouchHold');
+    const lblTouchHold = document.getElementById('lblTouchHold');
+
+    function updateContextHoldUI() {
+        const inter = player.nearbyInteractable;
+        if (inter) {
+            btnTouchHold.classList.add('context-ready');
+            lblTouchHold.textContent = inter.label;
+        } else {
+            btnTouchHold.classList.remove('context-ready');
+            lblTouchHold.textContent = 'HOLD';
+        }
+    }
+
+    function executeInteractionPress() {
+        const inter = findNearestInteractable();
+        if (!inter) return;
+
+        // Auto-face the object
+        const objCx = inter.obj.w ? (inter.obj.x + inter.obj.w / 2) : inter.obj.x;
+        player.facing = objCx >= (player.x + player.w / 2) ? 1 : -1;
+
+        if (inter.type === 'lever') {
+            const lv = inter.obj;
+            lv.activated = !lv.activated;
+            sound.playSwitch(); triggerHaptic(18); addShake(4);
+            if (lv.targetDoor) {
+                const d = world.doors.find(dr => dr.id === lv.targetDoor);
+                if (d) d.open = lv.activated;
+            }
+            if (lv.targetLight) {
+                const l = world.lights.find(lt => lt.id === lv.targetLight);
+                if (l) l.enabled = !lv.activated;
+            }
+            if (lv.targetPlatform) {
+                const p = world.platforms.find(pl => pl.id === lv.targetPlatform);
+                if (p) p.locked = !lv.activated;
+            }
+            if (lv.targetGravity) {
+                const gz = world.gravityZones.find(g => g.id === lv.targetGravity);
+                if (gz) { gz.inverted = lv.activated; sound.playGravity(); }
+            }
+            if (lv.isFinaleTrigger && lv.activated) {
+                const lift = world.platforms.find(p => p.id === 'surfaceLift');
+                if (lift) lift.locked = false;
+            }
+        } else if (inter.type === 'halo') {
+            const h = inter.obj;
+            h.active = !h.active;
+            player.syncedHalo = h.active ? h : null;
+            sound.playHalo(h.active); triggerHaptic(20);
+        } else if (inter.type === 'crate') {
+            if (player.grabbedCrate) {
+                // Tap Toggle release
+                player.grabbedCrate = null;
+                sound.playGrab();
+            } else {
+                // Snap cleanly to the crate side without clipping
+                const cr = inter.obj;
+                player.grabbedCrate = cr;
+                player.crouching = false;
+                player.h = 56;
+                if (player.x + player.w / 2 < cr.x + cr.w / 2) {
+                    player.facing = 1;
+                    player.x = cr.x - player.w - 1;
+                } else {
+                    player.facing = -1;
+                    player.x = cr.x + cr.w + 1;
+                }
+                sound.playGrab(); triggerHaptic(14);
+            }
+        }
+    }
+
+    /* =========================================================================
+       7. FIXED 60HZ PHYSICS & MECHANICS UPDATE
+       ========================================================================= */
+    function getSolidRects() {
+        const list = world.solids.slice();
+        for (let d of world.doors) list.push({ x: d.x, y: d.y, w: d.w, h: d.h });
+        for (let p of world.platforms) list.push({ x: p.x, y: p.y, w: p.w, h: p.h });
+        for (let c of world.collapsibles) if (!c.fallen) list.push(c);
+        return list;
+    }
+
+    function getOccluderRects() {
+        const list = getSolidRects();
+        for (let c of world.covers) list.push(c);
+        for (let s of world.shields) list.push(s);
+        for (let cr of world.crates) list.push(cr);
+        return list;
+    }
+
+    function resolveEntity(ent, solids, crates = [], ignoreCrate = null, dt = 1/60, gravDir = 1) {
+        ent.x += ent.vx * dt;
+        for (let s of solids) {
+            if (rectOverlap(ent, s)) {
+                // Generous 36px Auto-Mantle for player when jumping near a platform top edge
+                const topDiff = (ent.y + ent.h) - s.y;
+                if (ent === player && !ent.grabbedCrate && gravDir === 1 && ent.vy > -180 && topDiff > 0 && topDiff <= 36) {
+                    ent.y = s.y - ent.h;
+                    ent.vy = 0;
+                    ent.grounded = true;
+                } else {
+                    ent.x = ent.vx > 0 ? s.x - ent.w : s.x + s.w;
+                    ent.vx = 0;
+                }
+            }
+        }
+        for (let cr of crates) {
+            if (cr === ignoreCrate) continue;
+            if (rectOverlap(ent, cr)) {
+                // Gentle push when walking directly into a crate without Hold
+                if (ent === player && !player.grabbedCrate && Math.abs(ent.vx) > 20) {
+                    const pushVx = ent.vx * 0.45;
+                    cr.x += pushVx * dt;
+                    for (let s of solids) if (rectOverlap(cr, s)) cr.x = pushVx > 0 ? s.x - cr.w : s.x + s.w;
+                }
+                ent.x = ent.vx > 0 ? cr.x - ent.w : cr.x + cr.w;
+                ent.vx = 0;
+            }
+        }
+
+        const wasGrounded = ent.grounded;
+        ent.grounded = false;
+        ent.y += ent.vy * dt;
+        for (let s of solids) {
+            if (rectOverlap(ent, s)) {
+                if (ent.vy > 0) { ent.y = s.y - ent.h; ent.vy = 0; if (gravDir === 1) ent.grounded = true; }
+                else if (ent.vy < 0) { ent.y = s.y + s.h; ent.vy = 0; if (gravDir === -1) ent.grounded = true; }
+            }
+        }
+        for (let cr of crates) {
+            if (cr === ignoreCrate) continue;
+            if (rectOverlap(ent, cr)) {
+                if (ent.vy > 0) { ent.y = cr.y - ent.h; ent.vy = 0; if (gravDir === 1) ent.grounded = true; }
+                else if (ent.vy < 0) { ent.y = cr.y + cr.h; ent.vy = 0; if (gravDir === -1) ent.grounded = true; }
+            }
+        }
+        return !wasGrounded && ent.grounded;
+    }
+
+    function pollGamepad() {
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        const gp = pads[0];
+        if (!gp) return;
+        const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+        if (Math.abs(ax) > 0.2) { input.left = ax < -0.2; input.right = ax > 0.2; }
+        if (ay > 0.4) input.down = true;
+        if (gp.buttons[0] && gp.buttons[0].pressed) { if (!input.jumpBtn) input.jumpPressed = true; input.jumpBtn = true; }
+        if (gp.buttons[2] && gp.buttons[2].pressed) { if (!input.holdBtn) input.holdPressed = true; input.holdBtn = true; }
+    }
+
+    function stepPhysics(dt) {
+        pollGamepad();
+        world.time += dt;
+
+        // Rain particles
+        for (let r of rainDrops) {
+            r.x -= r.speed * 0.22 * dt;
+            r.y += r.speed * dt;
+            if (r.y > viewH + 40) { r.y = -30; r.x = Math.random() * (viewW + 300); }
+        }
+
+        // Screen fade
+        if (cam.fadeDir !== 0) {
+            cam.fadeAlpha += cam.fadeDir * dt * 2.1;
+            if (cam.fadeAlpha >= 1 && cam.fadeDir > 0) {
+                cam.fadeAlpha = 1;
+                if (cam.transitionCallback) { const cb = cam.transitionCallback; cam.transitionCallback = null; cb(); }
+                cam.fadeDir = -1;
+            } else if (cam.fadeAlpha <= 0 && cam.fadeDir < 0) {
+                cam.fadeAlpha = 0; cam.fadeDir = 0;
+            }
+        }
+
+        if (gameMode === 'title') {
+            cam.x = 380 + Math.sin(world.time * 0.16) * 110;
+            cam.y = 390;
+            updateLights(dt, false);
+            return;
+        }
+        if (gameMode !== 'playing') return;
+
+        totalPlayTime += dt;
+        if (player.deadTimer > 0) {
+            player.deadTimer -= dt;
+            sound.setScrape(0);
+            if (player.deadTimer <= 0) respawnAtCheckpoint();
+            return;
+        }
+
+        // Moving Platforms
+        for (let p of world.platforms) {
+            p.prevX = p.x; p.prevY = p.y;
+            if (!p.locked) {
+                if (p.oneWay) {
+                    p.t = Math.min(1, p.t + dt * p.speed);
+                    p.x = p.x1 + (p.x2 - p.x1) * p.t;
+                    p.y = p.y1 + (p.y2 - p.y1) * p.t;
+                } else {
+                    p.t += dt * p.speed;
+                    const s = (1 - Math.cos(p.t * Math.PI)) * 0.5;
+                    p.x = p.x1 + (p.x2 - p.x1) * s;
+                    p.y = p.y1 + (p.y2 - p.y1) * s;
+                }
+            }
+            p.dx = p.x - p.prevX; p.dy = p.y - p.prevY;
+            if ((p.dx !== 0 || p.dy !== 0) && player.grounded && Math.abs((player.y + player.h) - p.prevY) < 8 && player.x + player.w > p.prevX && player.x < p.prevX + p.w) {
+                player.x += p.dx; player.y += p.dy;
+            }
+        }
+
+        // Collapsing Catwalks
+        for (let c of world.collapsibles) {
+            if (!c.fallen && !c.triggered && player.grounded && Math.abs((player.y + player.h) - c.y) < 8 && player.x + player.w > c.x && player.x < c.x + c.w) {
+                c.triggered = true; c.timer = 0.55; addShake(3);
+            }
+            if (c.triggered && !c.fallen) {
+                c.timer -= dt;
+                if (c.timer <= 0) { c.fallen = true; sound.playLand(); }
+            }
+        }
+
+        // Water & Oxygen
+        let inWaterNow = false;
+        for (let w of world.waters) {
+            if (rectOverlap({ x: player.x, y: player.y + 12, w: player.w, h: player.h - 12 }, w)) {
+                inWaterNow = true; break;
+            }
+        }
+        if (inWaterNow !== player.inWater) {
+            player.inWater = inWaterNow;
+            sound.playSplash();
+            sound.setBiomeTone(world.droneFreq, world.rainIntensity, inWaterNow);
+        }
+        if (player.inWater) {
+            const headSubmerged = world.waters.some(w => player.y + 8 > w.y);
+            if (headSubmerged) {
+                player.oxygen = Math.max(0, player.oxygen - dt / 12.0);
+                if (player.oxygen <= 0) { triggerDeath(); return; }
+            } else {
+                player.oxygen = Math.min(1, player.oxygen + dt * 1.5);
+            }
+        } else {
+            player.oxygen = 1.0;
+        }
+
+        // Gravity Inversion Zones (Sector 10)
+        player.gravDir = 1;
+        for (let gz of world.gravityZones) {
+            if (gz.inverted && rectOverlap(player, gz)) { player.gravDir = -1; break; }
+        }
+
+        const solids = getSolidRects();
+
+        // Combine 360° Analog Stick + Digital Inputs
+        let moveX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        let moveY = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+        if (input.stickActive && input.stickMag > 0.12) {
+            moveX = input.stickX;
+            moveY = input.stickY;
+        }
+        const wantCrouch = !player.grabbedCrate && !player.inWater && (input.down || (input.stickActive && input.stickY > 0.45 && input.stickMag > 0.42));
+        const wantJumpHold = input.jumpBtn || (input.stickActive && input.stickY < -0.31 && input.stickMag > 0.42);
+
+        // Crouch toggle
+        if (wantCrouch && !player.crouching) {
+            player.crouching = true;
+            if (player.gravDir === 1) player.y += 26;
+            player.h = 30;
+        } else if (!wantCrouch && player.crouching) {
+            const testR = { x: player.x, y: player.gravDir === 1 ? player.y - 26 : player.y, w: player.w, h: 56 };
+            if (!solids.some(s => rectOverlap(testR, s))) {
+                player.crouching = false;
+                if (player.gravDir === 1) player.y -= 26;
+                player.h = 56;
+            }
+        }
+
+        // Handle HOLD / USE Interactions
+        if (input.holdPressed) {
+            executeInteractionPress();
+        }
+        // In "Hold" mode, releasing Hold detaches grabbed crate cleanly
+        if (saveData.settings.grabMode === 'hold' && !input.holdBtn && player.grabbedCrate) {
+            player.grabbedCrate = null;
+        }
+        // Detach if jumping while grabbing
+        if (input.jumpPressed && player.grabbedCrate) {
+            player.grabbedCrate = null;
+        }
+
+        // Player Movement
+        if (player.inWater) {
+            // TRUE 360-DEGREE OMNIDIRECTIONAL SWIMMING
+            sound.setScrape(0);
+            const swimSpd = 195;
+            const targetVx = moveX * swimSpd;
+            const targetVy = (Math.abs(moveY) > 0.1 ? moveY * swimSpd : (wantJumpHold ? -170 : 18 * player.gravDir));
+            player.vx += (targetVx - player.vx) * Math.min(1, 7.5 * dt);
+            player.vy += (targetVy - player.vy) * Math.min(1, 7.5 * dt);
+            if (Math.abs(moveX) > 0.15) player.facing = Math.sign(moveX);
+            if (player.grabbedCrate) {
+                player.grabbedCrate.x += player.vx * dt;
+                player.x = player.facing === 1 ? player.grabbedCrate.x - player.w - 2 : player.grabbedCrate.x + player.grabbedCrate.w + 2;
+            }
+            resolveEntity(player, solids, world.crates, player.grabbedCrate, dt, 1);
+        } else if (player.grabbedCrate) {
+            // SMOOTH PUSH & PULL CRATE PHYSICS (ZERO JITTER / ZERO SNAG)
+            const cr = player.grabbedCrate;
+            const oldCrateX = cr.x;
+            player.vx = moveX * 145;
+            cr.vx = player.vx;
+            cr.x += cr.vx * dt;
+            for (let s of solids) {
+                if (rectOverlap(cr, s)) { cr.x = cr.vx > 0 ? s.x - cr.w : s.x + s.w; cr.vx = 0; player.vx = 0; }
+            }
+            player.x = player.facing === 1 ? cr.x - player.w - 1 : cr.x + cr.w + 1;
+            for (let s of solids) {
+                if (rectOverlap(player, s)) { player.x = player.vx > 0 ? s.x - player.w : s.x + s.w; cr.x = oldCrateX; player.vx = 0; }
+            }
+            sound.setScrape(Math.abs(cr.x - oldCrateX) > 0.15 ? 1 : 0);
+            player.vy = Math.max(-760, Math.min(820, player.vy + 1450 * player.gravDir * dt));
+            resolveEntity(player, solids, world.crates, player.grabbedCrate, dt, player.gravDir);
+            if (Math.abs((player.y + player.h) - (cr.y + cr.h)) > 40) player.grabbedCrate = null;
+        } else {
+            // STANDARD LAND PLATFORMING (ANALOG SPEED + DIAGONAL JUMP-FORWARD)
+            sound.setScrape(0);
+            const maxSpd = player.crouching ? 116 : 252;
+            const targetSpd = moveX * maxSpd;
+            player.vx += (targetSpd - player.vx) * Math.min(1, (player.grounded ? 18 : 13) * dt);
+            if (Math.abs(player.vx) < 2 && Math.abs(moveX) < 0.08) player.vx = 0;
+            if (Math.abs(moveX) > 0.12) player.facing = Math.sign(moveX);
+
+            // 130ms Coyote Time & 130ms Jump Buffer
+            player.coyoteTimer = player.grounded ? 0.13 : Math.max(0, player.coyoteTimer - dt);
+            player.jumpBuffer = input.jumpPressed ? 0.13 : Math.max(0, player.jumpBuffer - dt);
+
+            if (player.jumpBuffer > 0 && player.coyoteTimer > 0) {
+                player.vy = -560 * player.gravDir;
+                // Preserve full horizontal momentum on diagonal jump-forward!
+                if (Math.abs(moveX) > 0.2) player.vx = moveX * maxSpd;
+                player.grounded = false; player.coyoteTimer = 0; player.jumpBuffer = 0;
+                player.squashY = 1.18; sound.playJump(); triggerHaptic(8);
+            }
+            if (!wantJumpHold && player.vy * player.gravDir < -220) player.vy *= 0.86;
+            player.vy = Math.max(-760, Math.min(820, player.vy + 1450 * player.gravDir * dt));
+
+            const landed = resolveEntity(player, solids, world.crates, null, dt, player.gravDir);
+            if (landed) { player.squashY = 0.82; sound.playLand(); }
+        }
+        player.squashY += (1 - player.squashY) * Math.min(1, 14 * dt);
+
+        // Update nearby interactable & illuminate HOLD button
+        player.nearbyInteractable = findNearestInteractable();
+        updateContextHoldUI();
+
+        // Crates Physics (Buoyant & Inverted Gravity)
+        for (let cr of world.crates) {
+            if (cr !== player.grabbedCrate) cr.vx *= 0.82;
+            let crGrav = 1;
+            for (let gz of world.gravityZones) if (gz.inverted && rectOverlap(cr, gz)) crGrav = -1;
+            if (cr.buoyant && world.waters.some(w => rectOverlap(cr, w))) {
+                const wTop = world.waters[0].y;
+                const targetY = wTop - cr.h * 0.45;
+                cr.vy += ((targetY - cr.y) * 9 - cr.vy * 4) * dt;
+            } else {
+                cr.vy = Math.max(-520, Math.min(780, cr.vy + 1450 * crGrav * dt));
+            }
+            resolveEntity(cr, solids, world.crates, cr, dt, crGrav);
+        }
+
+        // Synced Automatons (Sector 07)
+        for (let a of world.automatons) {
+            if (player.syncedHalo) {
+                a.vx = player.vx;
+                if (input.jumpPressed && a.grounded) { a.vy = -540; a.grounded = false; }
+                if (Math.abs(a.vx) > 5) a.facing = Math.sign(a.vx);
+            } else {
+                a.vx *= 0.75;
+            }
+            a.vy = Math.min(780, a.vy + 1450 * dt);
+            resolveEntity(a, solids, world.crates, null, dt, 1);
+        }
+
+        // Marching Line & Biometric Scanners (Sector 08)
+        for (let m of world.marchers) {
+            let stop = false;
+            for (let sc of world.scanners) {
+                const ph = ((world.time + sc.phase) % sc.period) / sc.period;
+                if (ph >= 0.5 && m.x > sc.x - 10 && m.x < sc.x + sc.w) stop = true;
+            }
+            if (!stop) { m.x += m.speed * dt; if (m.x > 2900) m.x = 200; }
+        }
+        for (let sc of world.scanners) {
+            const ph = ((world.time + sc.phase) % sc.period) / sc.period;
+            sc.scanning = ph >= 0.55;
+            sc.warning = ph >= 0.38 && ph < 0.55;
+            if (sc.scanning && player.x + player.w > sc.x && player.x < sc.x + sc.w) {
+                if (Math.abs(player.vx) > 20 || !player.grounded) { triggerDeath(); return; }
+            }
+        }
+
+        // Sonic Shockwave Corridor (Sector 09)
+        if (world.shockwave) {
+            const sw = world.shockwave;
+            const t = world.time % sw.period;
+            const beat = t < 1.0 ? 0 : (t < 2.0 ? 1 : (t < 3.0 ? 2 : (t < 4.0 ? 3 : 4)));
+            if (beat !== world.shockBeat) {
+                world.shockBeat = beat;
+                if (beat >= 1 && beat <= 3) sound.playShockwaveBeat(beat);
+                else if (beat === 4) {
+                    sound.playShockwaveBlast(); addShake(18); triggerHaptic(55);
+                    world.shockBlastAlpha = 1.0;
+                    const sheltered = world.shields.some(s => player.x >= s.x + s.w - 8 && player.x <= s.x + s.w + 95) ||
+                                      world.crates.some(c => c.isShield && player.x >= c.x + c.w - 10 && player.x <= c.x + c.w + 95);
+                    if (!sheltered && player.x < 2820) { triggerDeath(); return; }
+                }
+            }
+            world.shockBlastAlpha = Math.max(0, world.shockBlastAlpha - dt * 2.2);
+        }
+
+        // Pressure Plates
+        for (let pl of world.plates) {
+            const zone = pl.ceiling ? { x: pl.x, y: pl.y, w: pl.w, h: pl.h + 12 } : { x: pl.x, y: pl.y - 10, w: pl.w, h: pl.h + 10 };
+            const pressed = rectOverlap(player, zone) || world.crates.some(cr => rectOverlap(cr, zone)) || world.automatons.some(a => rectOverlap(a, zone));
+            if (pressed !== pl.active) { pl.active = pressed; sound.playSwitch(); }
+        }
+        for (let pl of world.plates) {
+            if (pl.targetDoor) {
+                const d = world.doors.find(dr => dr.id === pl.targetDoor);
+                if (d) {
+                    if (pl.requireBoth) {
+                        const other = world.plates.find(p => p.id === pl.requireBoth);
+                        d.open = pl.active && other && other.active;
+                    } else d.open = pl.active;
+                }
+            }
+        }
+
+        // Doors
+        for (let d of world.doors) d.y += ((d.open ? d.openY : d.closedY) - d.y) * Math.min(1, 6 * dt);
+
+        // Hound-Units
+        for (let h of world.hounds) {
+            if (!h.active && player.x >= h.triggerX) { h.active = true; sound.playHoundGrowl(); addShake(6); }
+            if (h.active) {
+                let blocked = false;
+                for (let d of world.doors) if (!d.open && Math.abs((h.x + 36) - d.x) < 12) blocked = true;
+                if (!blocked && h.x < h.stopX) h.x += h.speed * dt;
+                if (rectOverlap(player, { x: h.x, y: h.y, w: 42, h: 34 })) { triggerDeath(); return; }
+            }
+        }
+
+        // Checkpoints
+        for (let cp of world.checkpoints) {
+            if (!cp.reached && Math.abs((player.x + player.w / 2) - cp.x) < 52 && Math.abs((player.y + player.h) - cp.y) < 75) {
+                cp.reached = true;
+                player.checkpoint = { x: cp.x, y: cp.y };
+                sound.playCheckpoint();
+                showToast('checkpointToast', 2000);
+            }
+        }
+
+        // Hazards
+        let nearElec = 9999;
+        for (let hz of world.hazards) {
+            if (hz.pulsing && hz.powered) {
+                const ph = ((world.time + (hz.phaseOffset || 0)) % hz.pulsePeriod) / hz.pulsePeriod;
+                hz.warning = ph >= 0.45 && ph < 0.65;
+                hz.active = ph >= 0.65;
+                if (hz.warning && !world.pulseWarned) { world.pulseWarned = true; sound.playPulseWarn(); }
+                else if (!hz.warning) world.pulseWarned = false;
+            }
+            if (!hz.active) continue;
+            if (hz.type === 'electric_water' || hz.type === 'electric_rail') {
+                nearElec = Math.min(nearElec, Math.hypot((player.x + player.w / 2) - (hz.x + hz.w / 2), (player.y + player.h) - hz.y));
+            }
+            if (rectOverlap(player, hz)) { triggerDeath(); return; }
+        }
+        if (player.y > 780) { triggerDeath(); return; }
+
+        // Searchlights
+        const nearLight = updateLights(dt, true);
+        sound.setHum(Math.max(Math.max(0, 1 - nearLight / 380), Math.max(0, 1 - nearElec / 380)));
+
+        // Footsteps & Cloak
+        if (player.grounded && Math.abs(player.vx) > 25 && !player.inWater) {
+            player.animTime += dt * (player.crouching ? 5.5 : 10.5);
+            const prevS = Math.sin(player.stepPhase);
+            player.stepPhase = player.animTime;
+            if (prevS < 0 && Math.sin(player.stepPhase) >= 0) sound.playFootstep(world.surface);
+        } else {
+            player.animTime += dt * 1.6;
+        }
+        if (player.cloakNodes.length > 0) {
+            player.cloakNodes[0].x = player.x + player.w * 0.5 - player.facing * 4;
+            player.cloakNodes[0].y = player.y + (player.crouching ? 8 : 14);
+            for (let i = 1; i < player.cloakNodes.length; i++) {
+                const prev = player.cloakNodes[i - 1], cur = player.cloakNodes[i];
+                cur.x += ((prev.x - player.facing * 4.5 - player.vx * 0.018) - cur.x) * Math.min(1, 16 * dt);
+                cur.y += ((prev.y + (player.crouching ? 3.5 : 6.5) * player.gravDir) - cur.y) * Math.min(1, 16 * dt);
+            }
+        }
+
+        // Camera Follow
+        cam.x += ((player.x + player.facing * 95) - cam.x) * Math.min(1, 4.5 * dt);
+        cam.y += ((player.y - 35) - cam.y) * Math.min(1, 3.8 * dt);
+        cam.shake = Math.max(0, cam.shake - dt * 28);
+
+        // Sector Exit
+        if (!world.isFinale && player.x > world.exitX && cam.fadeDir === 0) {
+            if (!saveData.completedSectors.includes(currentSectorIndex)) {
+                saveData.completedSectors.push(currentSectorIndex);
+                persistSave();
+            }
+            sound.playSectorClear();
+            cam.fadeDir = 1;
+            cam.transitionCallback = () => loadSector(currentSectorIndex + 1, false);
+        }
+
+        // Finale Shoreline Ascent
+        if (world.isFinale && !world.endingTriggered && player.y < -340) {
+            world.endingTriggered = true;
+            if (!saveData.completedSectors.includes(currentSectorIndex)) {
+                saveData.completedSectors.push(currentSectorIndex);
+                persistSave();
+            }
+            sound.playDawnChord();
+            setTimeout(showEndingModal, 1800);
+        }
+
+        input.jumpPressed = false;
+        input.holdPressed = false;
+    }
+
+    function updateLights(dt, checkPlayer) {
+        const occ = getOccluderRects();
+        let lit = false, minD = 9999;
+        for (let l of world.lights) {
+            if (l.enabled === false) { l.alert = 0; continue; }
+            if (l.type === 'sweeper') l.angle = l.minAngle + (l.maxAngle - l.minAngle) * ((Math.sin(world.time * l.speed + l.phase) + 1) * 0.5);
+            else if (l.type === 'drone') {
+                l.x += l.speed * l.dir * dt;
+                if (l.x > l.maxX) { l.x = l.maxX; l.dir = -1; }
+                if (l.x < l.minX) { l.x = l.minX; l.dir = 1; }
+            }
+            if (checkPlayer) {
+                minD = Math.min(minD, Math.hypot((player.x + player.w / 2) - l.x, (player.y + player.h / 2) - l.y));
+                const pts = [
+                    { x: player.x + player.w * 0.5, y: player.y + 7 },
+                    { x: player.x + player.w * 0.5, y: player.y + player.h * 0.5 },
+                    { x: player.x + player.w * 0.5, y: player.y + player.h - 6 }
+                ];
+                let hit = false;
+                for (let pt of pts) {
+                    const dx = pt.x - l.x, dy = pt.y - l.y, dist = Math.hypot(dx, dy);
+                    if (dist < l.range) {
+                        const ang = Math.atan2(dy, dx);
+                        const diff = Math.atan2(Math.sin(ang - l.angle), Math.cos(ang - l.angle));
+                        if (Math.abs(diff) <= l.halfAngle && castRay(l.x, l.y, ang, dist, occ).dist >= dist - 5) { hit = true; break; }
+                    }
+                }
+                if (hit) { lit = true; l.alert = Math.min(1, l.alert + dt * 3.5); }
+                else l.alert = Math.max(0, l.alert - dt * 2.5);
+            }
+        }
+        if (checkPlayer) {
+            if (lit) {
+                player.detectionMeter += dt / 0.38;
+                player.alertTickTimer -= dt;
+                if (player.alertTickTimer <= 0) { sound.playAlertTick(player.detectionMeter); player.alertTickTimer = 0.09; }
+                if (player.detectionMeter >= 1) triggerDeath();
+            } else {
+                player.detectionMeter = Math.max(0, player.detectionMeter - dt * 2.2);
+            }
+        }
+        return minD;
+    }
+
+    /* =========================================================================
+       8. 2.5D ATMOSPHERIC RENDERER
+       ========================================================================= */
+    function render() {
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        const zoom = Math.max(0.72, Math.min(1.18, Math.min(viewW / 920, viewH / 540)));
+
+        // Sky / Biome Palette
+        const sky = ctx.createLinearGradient(0, 0, 0, viewH);
+        if (world.isFinale && player.y < 120) {
+            const b = Math.max(0, Math.min(1, (-player.y + 100) / 420));
+            sky.addColorStop(0, lerpColor('#0a131a', '#485866', b));
+            sky.addColorStop(0.6, lerpColor('#111d26', '#9b9687', b));
+            sky.addColorStop(1, lerpColor('#070c10', '#2b3942', b));
+        } else if (world.biome === 'forest' || world.biome === 'orchard') {
+            sky.addColorStop(0, '#071014'); sky.addColorStop(0.55, '#132229'); sky.addColorStop(1, '#060b0e');
+        } else if (world.biome === 'lab' || world.biome === 'core') {
+            sky.addColorStop(0, '#090e13'); sky.addColorStop(0.55, '#151e26'); sky.addColorStop(1, '#070a0d');
+        } else {
+            sky.addColorStop(0, '#070e13'); sky.addColorStop(0.55, '#101d25'); sky.addColorStop(1, '#060a0e');
+        }
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        drawParallax(0.16, '#0c161d', 180, 320, 0.9);
+        if (saveData.settings.graphics !== 'low') drawParallax(0.38, '#091117', 110, 220, 1.0);
+
+        ctx.save();
+        ctx.translate(viewW * 0.5 + (Math.random() - 0.5) * cam.shake, viewH * 0.54 + (Math.random() - 0.5) * cam.shake);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-cam.x, -cam.y);
+
+        // Gravity Inversion Zones (Sector 10)
+        for (let gz of world.gravityZones) {
+            ctx.fillStyle = gz.inverted ? 'rgba(92, 225, 230, 0.12)' : 'rgba(242, 190, 66, 0.06)';
+            ctx.fillRect(gz.x, gz.y, gz.w, gz.h);
+            ctx.strokeStyle = gz.inverted ? 'rgba(92, 225, 230, 0.45)' : 'rgba(242, 190, 66, 0.25)';
+            ctx.setLineDash([6, 6]); ctx.strokeRect(gz.x, gz.y, gz.w, gz.h); ctx.setLineDash([]);
+        }
+
+        // Diegetic World Hints (Sector 01)
+        if (gameMode === 'playing' && world.diegeticHints) {
+            ctx.font = '600 11px -apple-system, sans-serif'; ctx.textAlign = 'center';
+            for (let h of world.diegeticHints) {
+                const alpha = Math.max(0, Math.min(0.78, 1 - Math.abs((player.x + player.w / 2) - h.x) / 340));
+                if (alpha > 0.04) {
+                    ctx.fillStyle = `rgba(242, 190, 66, ${alpha})`;
+                    ctx.fillText(h.text, h.x, h.y + Math.sin(world.time * 2.5) * 3);
+                }
+            }
+        }
+
+        // Conduit Wires
+        for (let w of world.wires) {
+            const active = isSourceActive(w.sourceId);
+            ctx.strokeStyle = active ? 'rgba(92, 225, 230, 0.9)' : 'rgba(60, 90, 105, 0.34)';
+            ctx.lineWidth = active ? 2.5 : 1.5;
+            ctx.beginPath(); ctx.moveTo(w.from.x, w.from.y); ctx.lineTo(w.to.x, w.to.y); ctx.stroke();
+        }
+
+        // Checkpoints
+        for (let cp of world.checkpoints) {
+            ctx.fillStyle = '#1b2830'; ctx.fillRect(cp.x - 2, cp.y - 44, 4, 44);
+            ctx.fillStyle = cp.reached ? '#5ce1e6' : 'rgba(212, 155, 42, 0.55)';
+            ctx.beginPath(); ctx.arc(cp.x, cp.y - 46, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Solids & Glass Partitions
+        for (let s of world.solids) {
+            if (s.glass) {
+                ctx.fillStyle = 'rgba(130, 200, 220, 0.14)'; ctx.fillRect(s.x, s.y, s.w, s.h);
+                ctx.strokeStyle = 'rgba(160, 225, 240, 0.38)'; ctx.strokeRect(s.x, s.y, s.w, s.h);
+            } else {
+                ctx.fillStyle = '#0b1014'; ctx.fillRect(s.x, s.y, s.w, s.h);
+                ctx.fillStyle = 'rgba(130, 165, 185, 0.15)'; ctx.fillRect(s.x, s.y, s.w, 3);
+            }
+        }
+
+        // Collapsing Catwalks
+        for (let c of world.collapsibles) {
+            if (c.fallen) continue;
+            const j = c.triggered ? (Math.random() - 0.5) * 4 : 0;
+            ctx.fillStyle = c.triggered ? '#523434' : '#25313a';
+            ctx.fillRect(c.x + j, c.y, c.w, c.h);
+        }
+
+        // Moving Platforms
+        for (let p of world.platforms) {
+            ctx.fillStyle = '#19262f'; ctx.fillRect(p.x, p.y, p.w, p.h);
+            ctx.fillStyle = p.locked ? 'rgba(212, 155, 42, 0.45)' : 'rgba(92, 225, 230, 0.78)';
+            ctx.fillRect(p.x + 6, p.y + 3, p.w - 12, 3);
+        }
+
+        // Blast Doors
+        for (let d of world.doors) {
+            ctx.fillStyle = '#1d2b34'; ctx.fillRect(d.x, d.y, d.w, d.h);
+            ctx.strokeStyle = d.open ? 'rgba(92, 225, 230, 0.78)' : 'rgba(220, 90, 70, 0.55)';
+            ctx.lineWidth = 2; ctx.strokeRect(d.x + 2, d.y + 2, d.w - 4, d.h - 4);
+        }
+
+        // Steel Blast Shields
+        for (let s of world.shields) {
+            ctx.fillStyle = '#25333d'; ctx.fillRect(s.x, s.y, s.w, s.h);
+            ctx.fillStyle = 'rgba(242, 190, 66, 0.48)'; ctx.fillRect(s.x + s.w - 4, s.y + 4, 4, s.h - 8);
+        }
+
+        // Pressure Plates
+        for (let pl of world.plates) {
+            const off = pl.active ? 3 : 0;
+            ctx.fillStyle = pl.active ? '#5ce1e6' : '#3a4f5c';
+            ctx.fillRect(pl.x, pl.y + (pl.ceiling ? 0 : off), pl.w, pl.h - off);
+        }
+
+        // Signal Halos & Neural Tether Lines (Sector 07)
+        for (let h of world.halos) {
+            const isNear = player.nearbyInteractable && player.nearbyInteractable.obj === h;
+            ctx.strokeStyle = h.active ? '#5ce1e6' : (isNear ? '#f2be42' : 'rgba(92, 225, 230, 0.5)');
+            ctx.lineWidth = (h.active || isNear) ? 3 : 2;
+            ctx.beginPath(); ctx.ellipse(h.x, h.y, 26, 8, 0, 0, Math.PI * 2); ctx.stroke();
+            if (h.active) {
+                ctx.strokeStyle = 'rgba(92, 225, 230, 0.35)'; ctx.lineWidth = 1.5;
+                for (let a of world.automatons) {
+                    ctx.beginPath(); ctx.moveTo(player.x + player.w / 2, player.y + 8); ctx.lineTo(a.x + a.w / 2, a.y + 10); ctx.stroke();
+                }
+            }
+        }
+
+        // Levers (with golden rim highlight when in range)
+        for (let lv of world.levers) {
+            const isNear = player.nearbyInteractable && player.nearbyInteractable.obj === lv;
+            ctx.fillStyle = '#1d2b34'; ctx.fillRect(lv.x - 10, lv.y, 20, 36);
+            if (isNear) { ctx.strokeStyle = '#f2be42'; ctx.lineWidth = 2; ctx.strokeRect(lv.x - 12, lv.y - 2, 24, 40); }
+            ctx.strokeStyle = lv.activated ? '#5ce1e6' : '#f2be42';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(lv.x, lv.y + 10); ctx.lineTo(lv.x + (lv.activated ? 12 : -12), lv.y - 8); ctx.stroke();
+        }
+
+        // Crates (with golden rim highlight when in range or held)
+        for (let cr of world.crates) {
+            const isNear = player.nearbyInteractable && player.nearbyInteractable.obj === cr;
+            const isHeld = player.grabbedCrate === cr;
+            ctx.fillStyle = cr.isShield ? '#2b3944' : '#1f2e38';
+            ctx.fillRect(cr.x, cr.y, cr.w, cr.h);
+            ctx.strokeStyle = (isNear || isHeld) ? '#f2be42' : (cr.isShield ? 'rgba(242, 190, 66, 0.5)' : 'rgba(180, 205, 220, 0.25)');
+            ctx.lineWidth = (isNear || isHeld) ? 2.5 : 1.8;
+            ctx.strokeRect(cr.x + 1.5, cr.y + 1.5, cr.w - 3, cr.h - 3);
+        }
+
+        // Biometric Scanners (Sector 08)
+        for (let sc of world.scanners) {
+            ctx.fillStyle = sc.scanning ? 'rgba(224, 55, 65, 0.24)' : (sc.warning ? 'rgba(242, 190, 66, 0.16)' : 'rgba(92, 225, 230, 0.06)');
+            ctx.fillRect(sc.x, 120, sc.w, 380);
+            ctx.fillStyle = sc.scanning ? '#ff3b45' : (sc.warning ? '#f2be42' : '#5ce1e6');
+            ctx.fillRect(sc.x, 120, sc.w, 6);
+        }
+
+        // Automatons & Marchers
+        for (let a of world.automatons) drawAutomaton(a.x, a.y, a.w, a.h, player.syncedHalo !== null);
+        for (let m of world.marchers) drawAutomaton(m.x, m.y, 24, 56, false);
+
+        // Mechanical Hound-Units
+        for (let h of world.hounds) {
+            ctx.fillStyle = '#171f26'; ctx.fillRect(h.x, h.y + 8, 40, 18);
+            ctx.fillStyle = h.active ? '#ff3b45' : '#f2be42';
+            ctx.beginPath(); ctx.arc(h.x + 36, h.y + 14, 3.5, 0, Math.PI * 2); ctx.fill();
+            const leg = h.active ? Math.sin(world.time * 24) * 6 : 0;
+            ctx.strokeStyle = '#0d1318'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(h.x + 8, h.y + 24); ctx.lineTo(h.x + 8 + leg, h.y + 34); ctx.moveTo(h.x + 32, h.y + 24); ctx.lineTo(h.x + 32 - leg, h.y + 34); ctx.stroke();
+        }
+
+        // Player
+        if (gameMode !== 'title') drawPlayer();
+
+        // Floating Context Icon above nearest interactable
+        if (gameMode === 'playing' && player.nearbyInteractable) {
+            const inter = player.nearbyInteractable;
+            drawContextIcon(inter.x, inter.y, inter.label);
+        }
+
+        // Reflective Water
+        for (let w of world.waters) {
+            ctx.fillStyle = 'rgba(18, 52, 70, 0.52)'; ctx.fillRect(w.x, w.y, w.w, w.h);
+            ctx.strokeStyle = 'rgba(130, 215, 235, 0.42)'; ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let x = w.x; x <= w.x + w.w; x += 24) {
+                const y = w.y + Math.sin(world.time * 3 + x * 0.04) * 2.5;
+                if (x === w.x) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+
+        // Hazards
+        for (let hz of world.hazards) {
+            if (hz.type === 'electric_water' || hz.type === 'electric_rail') {
+                if (hz.warning) {
+                    const p = 0.4 + 0.5 * Math.abs(Math.sin(world.time * 18));
+                    ctx.fillStyle = `rgba(242, 190, 66, ${p})`; ctx.fillRect(hz.x, hz.y, hz.w, 4);
+                } else if (hz.active) {
+                    ctx.strokeStyle = 'rgba(155, 240, 255, 0.9)'; ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    for (let x = hz.x; x < hz.x + hz.w; x += 24) {
+                        const yOff = Math.sin(world.time * 26 + x * 0.1) * 5;
+                        if (x === hz.x) ctx.moveTo(x, hz.y + 4 + yOff); else ctx.lineTo(x, hz.y + 4 + yOff);
+                    }
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // Concrete Covers (in front of player)
+        for (let cv of world.covers) {
+            ctx.fillStyle = '#131d24'; ctx.fillRect(cv.x, cv.y, cv.w, cv.h);
+            ctx.fillStyle = 'rgba(160, 190, 205, 0.18)'; ctx.fillRect(cv.x, cv.y, cv.w, 3);
+        }
+
+        drawSearchlights();
+        ctx.restore();
+
+        // Rain overlay
+        if (world.rainIntensity > 0) {
+            const mult = saveData.settings.graphics === 'low' ? 0.35 : 1.0;
+            const cnt = Math.floor(rainDrops.length * world.rainIntensity * mult);
+            ctx.strokeStyle = `rgba(180, 210, 225, ${0.22 * world.rainIntensity})`; ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let i = 0; i < cnt; i++) {
+                const r = rainDrops[i]; ctx.moveTo(r.x, r.y); ctx.lineTo(r.x - r.len * 0.22, r.y + r.len);
+            }
+            ctx.stroke();
+        }
+
+        // Sonic Shockwave pulse (Sector 09)
+        if (world.shockBlastAlpha > 0.01) {
+            ctx.fillStyle = `rgba(235, 245, 255, ${world.shockBlastAlpha * 0.35})`;
+            ctx.fillRect(0, 0, viewW, viewH);
+        }
+        if (world.shockwave && gameMode === 'playing') {
+            for (let i = 1; i <= 3; i++) {
+                ctx.fillStyle = i <= world.shockBeat ? '#f2be42' : 'rgba(255,255,255,0.18)';
+                ctx.beginPath(); ctx.arc(viewW / 2 + (i - 2) * 18, viewH - 26, 4, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+
+        if (player.detectionMeter > 0.05 || player.deadTimer > 0) {
+            ctx.fillStyle = `rgba(220, 35, 45, ${player.deadTimer > 0 ? 0.55 : player.detectionMeter * 0.32})`;
+            ctx.fillRect(0, 0, viewW, viewH);
+        }
+        if (cam.fadeAlpha > 0.01) {
+            ctx.fillStyle = `rgba(4, 7, 10, ${cam.fadeAlpha})`;
+            ctx.fillRect(0, 0, viewW, viewH);
+        }
+        ctx.restore();
+    }
+
+    function drawAutomaton(x, y, w, h, synced) {
+        ctx.fillStyle = synced ? '#2b4752' : '#1b242b';
+        ctx.fillRect(x + 4, y + 14, w - 8, h - 14);
+        ctx.beginPath(); ctx.arc(x + w / 2, y + 10, 8, 0, Math.PI * 2); ctx.fill();
+        if (synced) {
+            ctx.strokeStyle = '#5ce1e6'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(x + w / 2, y + 10, 11, 0, Math.PI * 2); ctx.stroke();
+        }
+    }
+
+    function drawContextIcon(x, y, label) {
+        const bob = Math.sin(world.time * 5) * 3;
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 18, 24, 0.88)'; ctx.strokeStyle = 'rgba(242, 190, 66, 0.88)'; ctx.lineWidth = 1.3;
+        const w = Math.max(46, label.length * 7 + 14);
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(x - w / 2, y - 10 + bob, w, 19, 9) : ctx.rect(x - w / 2, y - 10 + bob, w, 19);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f2be42'; ctx.font = '600 9px -apple-system, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(label, x, y + 2.5 + bob);
+        ctx.restore();
+    }
+
+    function drawParallax(factor, color, minH, maxH, alpha) {
+        ctx.save(); ctx.fillStyle = color; ctx.globalAlpha = alpha;
+        const step = 190, offset = -((cam.x * factor) % step);
+        for (let x = offset - step; x < viewW + step; x += step) {
+            const seed = Math.abs(Math.floor((x - offset + cam.x * factor) / step));
+            const h = minH + ((seed * 73) % (maxH - minH)), w = 95 + ((seed * 41) % 75);
+            if (world.biome === 'forest') {
+                ctx.beginPath(); ctx.moveTo(x + w / 2, viewH - h); ctx.lineTo(x, viewH); ctx.lineTo(x + w, viewH); ctx.closePath(); ctx.fill();
+            } else ctx.fillRect(x, viewH - h, w, h);
+        }
+        ctx.restore();
+    }
+
+    function drawPlayer() {
+        const cx = player.x + player.w * 0.5, bottomY = player.y + player.h;
+        const stride = (Math.abs(player.vx) > 20 && player.grounded) ? Math.sin(player.animTime) * (player.crouching ? 5 : 9) : 0;
+        const hipY = player.crouching ? -12 : -22;
+
+        ctx.save();
+        ctx.translate(cx, bottomY);
+        ctx.scale(1, player.squashY * player.gravDir);
+        if (player.gravDir === -1) ctx.translate(0, player.h);
+        ctx.strokeStyle = '#182026'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, hipY); ctx.lineTo(stride, -2); ctx.moveTo(0, hipY); ctx.lineTo(-stride, -2); ctx.stroke();
+        ctx.restore();
+
+        if (player.cloakNodes.length > 1) {
+            ctx.fillStyle = '#c48b22';
+            ctx.beginPath(); ctx.moveTo(player.cloakNodes[0].x, player.cloakNodes[0].y);
+            for (let i = 1; i < player.cloakNodes.length; i++) ctx.lineTo(player.cloakNodes[i].x, player.cloakNodes[i].y);
+            for (let i = player.cloakNodes.length - 1; i >= 0; i--) ctx.lineTo(player.cloakNodes[i].x + player.facing * 8, player.cloakNodes[i].y + 4);
+            ctx.closePath(); ctx.fill();
+        }
+
+        ctx.save();
+        ctx.translate(cx, bottomY);
+        ctx.scale(1, player.squashY * player.gravDir);
+        if (player.gravDir === -1) ctx.translate(0, player.h);
+        ctx.rotate((player.vx / 252) * 0.14);
+        const bodyTop = player.crouching ? -28 : -44;
+
+        // Torso & Hood
+        ctx.fillStyle = '#d49b2a';
+        ctx.beginPath(); ctx.moveTo(-8, bodyTop + 6); ctx.lineTo(8, bodyTop + 6); ctx.lineTo(11, hipY + 4); ctx.lineTo(-11, hipY + 4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#f2be42'; ctx.beginPath(); ctx.arc(player.facing * 2, bodyTop, 8.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0b1014'; ctx.beginPath(); ctx.arc(player.facing * 5, bodyTop + 1, 4.2, 0, Math.PI * 2); ctx.fill();
+
+        // Arms visually gripping crate when latched!
+        if (player.grabbedCrate) {
+            ctx.strokeStyle = '#e0a938'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(player.facing * 4, bodyTop + 12); ctx.lineTo(player.facing * 15, bodyTop + 16); ctx.stroke();
+        }
+        ctx.restore();
+
+        // Underwater Oxygen Ring
+        if (player.inWater && player.oxygen < 0.99) {
+            ctx.save();
+            ctx.strokeStyle = player.oxygen < 0.3 ? '#ff4a4f' : '#5ce1e6';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(cx, player.y - 14, 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * player.oxygen);
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    function drawSearchlights() {
+        const occ = getOccluderRects();
+        const rays = saveData.settings.graphics === 'low' ? 14 : 26;
+        for (let l of world.lights) {
+            if (l.enabled === false) continue;
+            ctx.fillStyle = '#1b2730';
+            if (l.type === 'drone') {
+                ctx.fillRect(l.x - 16, l.y - 8, 32, 14);
+                ctx.fillStyle = l.alert > 0.1 ? '#ff3b3f' : '#f2be42';
+                ctx.beginPath(); ctx.arc(l.x, l.y + 6, 4, 0, Math.PI * 2); ctx.fill();
+            } else {
+                ctx.beginPath(); ctx.arc(l.x, l.y, 10, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.save(); ctx.beginPath(); ctx.moveTo(l.x, l.y);
+            for (let i = 0; i <= rays; i++) {
+                const a = (l.angle - l.halfAngle) + (i / rays) * (l.halfAngle * 2);
+                const hit = castRay(l.x, l.y, a, l.range, occ);
+                ctx.lineTo(hit.x, hit.y);
+            }
+            ctx.closePath();
+            const g = ctx.createRadialGradient(l.x, l.y, 8, l.x, l.y, l.range);
+            if (l.alert > 0.08) {
+                g.addColorStop(0, `rgba(255, 65, 65, ${0.42 + l.alert * 0.25})`);
+                g.addColorStop(0.65, `rgba(255, 45, 50, ${0.18 + l.alert * 0.15})`);
+                g.addColorStop(1, 'rgba(255, 40, 45, 0)');
+            } else {
+                g.addColorStop(0, 'rgba(255, 205, 120, 0.34)');
+                g.addColorStop(0.65, 'rgba(240, 180, 95, 0.12)');
+                g.addColorStop(1, 'rgba(240, 180, 95, 0)');
+            }
+            ctx.fillStyle = g; ctx.fill(); ctx.restore();
+        }
+    }
+
+    function isSourceActive(id) {
+        const lv = world.levers.find(l => l.id === id);
+        if (lv) return lv.activated;
+        const pl = world.plates.find(p => p.id === id);
+        return pl ? pl.active : false;
+    }
+
+    function lerpColor(a, b, t) {
+        const ah = parseInt(a.replace('#', ''), 16), bh = parseInt(b.replace('#', ''), 16);
+        const rr = Math.round(((ah >> 16) & 255) + (((bh >> 16) & 255) - ((ah >> 16) & 255)) * t);
+        const rg = Math.round(((ah >> 8) & 255) + (((bh >> 8) & 255) - ((ah >> 8) & 255)) * t);
+        const rb = Math.round((ah & 255) + ((bh & 255) - (ah & 255)) * t);
+        return `rgb(${rr},${rg},${rb})`;
+    }
+
+    /* =========================================================================
+       9. MULTI-TOUCH POINTER EVENTS (360° ANALOG STICK + CLASSIC BUTTONS + KEYS)
+       ========================================================================= */
+    // Keyboard
+    window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+        sound.init();
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') input.down = true;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+            if (!input.jumpBtn) input.jumpPressed = true;
+            input.jumpBtn = true; input.up = true;
+        }
+        if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyF' || e.code === 'ControlLeft') {
+            if (!input.holdBtn) input.holdPressed = true;
+            input.holdBtn = true;
+        }
+        if (e.code === 'KeyR' && gameMode === 'playing') respawnAtCheckpoint();
+        if ((e.code === 'Escape' || e.code === 'KeyP') && (gameMode === 'playing' || gameMode === 'paused')) togglePause();
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') input.down = false;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') { input.jumpBtn = false; input.up = false; }
+        if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyF' || e.code === 'ControlLeft') input.holdBtn = false;
+    });
+
+    // MODE A: TRUE 360° ANALOG TOUCH STICK (Left 62% of screen)
+    const stickZone = document.getElementById('stickZone');
+    const stickBase = document.getElementById('stickBase');
+    const stickNub = document.getElementById('stickNub');
+    const STICK_MAX_R = 44;
+    let stickPtrId = null, stickOriginX = 0, stickOriginY = 0;
+
+    function updateStickVector(cx, cy) {
+        const dx = cx - stickOriginX;
+        const dy = cy - stickOriginY;
+        const dist = Math.hypot(dx, dy);
+        const clamped = Math.min(STICK_MAX_R, dist);
+        const ang = Math.atan2(dy, dx);
+        const nubX = Math.cos(ang) * clamped;
+        const nubY = Math.sin(ang) * clamped;
+        stickNub.style.transform = `translate(${nubX}px, ${nubY}px)`;
+
+        const mag = clamped / STICK_MAX_R;
+        input.stickMag = mag;
+        input.stickX = Math.cos(ang) * mag;
+        input.stickY = Math.sin(ang) * mag;
+
+        // Smart edge-triggered Diagonal Jump-Forward (-162° to -18°)
+        // Keeps full horizontal velocity while cleanly triggering jump!
+        const inUpperJumpArc = (mag > 0.42) && (input.stickY < -0.31);
+        if (inUpperJumpArc && !input.stickJumpEdge) {
+            input.jumpPressed = true;
+            input.stickJumpEdge = true;
+        } else if (!inUpperJumpArc) {
+            input.stickJumpEdge = false;
+        }
+    }
+
+    stickZone.addEventListener('pointerdown', (e) => {
+        if (stickPtrId !== null) return;
+        e.preventDefault(); sound.init();
+        stickPtrId = e.pointerId;
+        stickZone.setPointerCapture(e.pointerId);
+        input.stickActive = true;
+        input.stickJumpEdge = false;
+
+        if (saveData.settings.stickPos === 'fixed') {
+            const r = stickBase.getBoundingClientRect();
+            stickOriginX = r.left + r.width / 2;
+            stickOriginY = r.top + r.height / 2;
+        } else {
+            stickOriginX = e.clientX;
+            stickOriginY = e.clientY;
+            stickBase.style.left = stickOriginX + 'px';
+            stickBase.style.top = stickOriginY + 'px';
+        }
+        stickBase.classList.add('engaged');
+        updateStickVector(e.clientX, e.clientY);
+    });
+
+    stickZone.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== stickPtrId) return;
+        e.preventDefault();
+        updateStickVector(e.clientX, e.clientY);
+    });
+
+    const endStick = (e) => {
+        if (e.pointerId !== stickPtrId) return;
+        stickPtrId = null;
+        input.stickActive = false;
+        input.stickX = 0; input.stickY = 0; input.stickMag = 0; input.stickJumpEdge = false;
+        stickNub.style.transform = 'translate(0px, 0px)';
+        stickBase.classList.remove('engaged');
+    };
+    stickZone.addEventListener('pointerup', endStick);
+    stickZone.addEventListener('pointercancel', endStick);
+
+    // MODE B: CLASSIC SLIDE-FRIENDLY BUTTONS
+    const classicSlidePad = document.getElementById('classicSlidePad');
+    const btnClassicLeft = document.getElementById('btnClassicLeft');
+    const btnClassicRight = document.getElementById('btnClassicRight');
+    let slidePtrId = null;
+
+    function updateSlidePad(cx) {
+        const r = classicSlidePad.getBoundingClientRect();
+        const goL = cx < r.left + r.width / 2;
+        input.left = goL; input.right = !goL;
+        btnClassicLeft.classList.toggle('pressed', goL);
+        btnClassicRight.classList.toggle('pressed', !goL);
+    }
+    classicSlidePad.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); sound.init();
+        slidePtrId = e.pointerId; classicSlidePad.setPointerCapture(e.pointerId);
+        updateSlidePad(e.clientX); triggerHaptic(8);
+    });
+    classicSlidePad.addEventListener('pointermove', (e) => { if (e.pointerId === slidePtrId) updateSlidePad(e.clientX); });
+    const endSlidePad = (e) => {
+        if (e.pointerId !== slidePtrId) return;
+        slidePtrId = null; input.left = false; input.right = false;
+        btnClassicLeft.classList.remove('pressed'); btnClassicRight.classList.remove('pressed');
+    };
+    classicSlidePad.addEventListener('pointerup', endSlidePad);
+    classicSlidePad.addEventListener('pointercancel', endSlidePad);
+
+    const bindClassicBtn = (id, key) => {
+        const el = document.getElementById(id);
+        let pid = null;
+        el.addEventListener('pointerdown', (e) => {
+            e.preventDefault(); sound.init(); pid = e.pointerId; el.setPointerCapture(e.pointerId);
+            el.classList.add('pressed'); input[key] = true; triggerHaptic(8);
+        });
+        const up = (e) => {
+            if (e.pointerId !== pid) return;
+            pid = null; el.classList.remove('pressed'); input[key] = false;
+        };
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointercancel', up);
+    };
+    bindClassicBtn('btnClassicUp', 'up');
+    bindClassicBtn('btnClassicDown', 'down');
+
+    // RIGHT-SIDE ACTION BUTTONS (Independent Pointer Capture for true multi-touch!)
+    const btnTouchJump = document.getElementById('btnTouchJump');
+    let jumpPtrId = null;
+    btnTouchJump.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); sound.init(); jumpPtrId = e.pointerId; btnTouchJump.setPointerCapture(e.pointerId);
+        btnTouchJump.classList.add('pressed');
+        input.jumpPressed = true; input.jumpBtn = true; triggerHaptic(10);
+    });
+    const endJumpBtn = (e) => {
+        if (e.pointerId !== jumpPtrId) return;
+        jumpPtrId = null; btnTouchJump.classList.remove('pressed'); input.jumpBtn = false;
+    };
+    btnTouchJump.addEventListener('pointerup', endJumpBtn);
+    btnTouchJump.addEventListener('pointercancel', endJumpBtn);
+
+    let holdPtrId = null;
+    btnTouchHold.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); sound.init(); holdPtrId = e.pointerId; btnTouchHold.setPointerCapture(e.pointerId);
+        btnTouchHold.classList.add('pressed');
+        input.holdPressed = true; input.holdBtn = true; triggerHaptic(12);
+    });
+    const endHoldBtn = (e) => {
+        if (e.pointerId !== holdPtrId) return;
+        holdPtrId = null; btnTouchHold.classList.remove('pressed'); input.holdBtn = false;
+    };
+    btnTouchHold.addEventListener('pointerup', endHoldBtn);
+    btnTouchHold.addEventListener('pointercancel', endHoldBtn);
+
+    /* =========================================================================
+       10. STORE FORMALITIES, LEGAL CENTER, SETTINGS & UI WIRING
+       ========================================================================= */
+    const LEGAL_TEXTS = {
+        privacy: `
+            <h4>1. Offline-First &amp; Zero Data Collection</h4>
+            <p>HOLLOW SIGNAL (v2.1.0) is developed by <strong>[Developer Name]</strong>. This app operates 100% offline and collects <strong>zero personal data</strong>, analytics, advertising IDs, or location data.</p>
+            <h4>2. Local Device Storage Only</h4>
+            <p>Sector progress, legal consent, and settings are stored strictly on your device via localStorage. You may permanently erase all saved data at any time via <em>Settings &rarr; Delete All Saved Data</em>.</p>
+            <h4>3. No Ads or Third-Party SDKs</h4>
+            <p>Contains no ad networks, behavioral tracking, or external telemetry.</p>
+            <h4>4. Contact</h4>
+            <p>Privacy inquiries: <strong>[support@yourdomain.com]</strong></p>
+        `,
+        terms: `
+            <h4>1. License &amp; Acceptance</h4>
+            <p>By playing HOLLOW SIGNAL, you are granted a personal, non-exclusive license to use this software for entertainment.</p>
+            <h4>2. Original Intellectual Property</h4>
+            <p>All code, 12-sector level designs, procedural Web Audio synthesis, and visual art are original works of <strong>[Developer Name]</strong>.</p>
+            <h4>3. Photosensitivity Advisory</h4>
+            <p>Discontinue play immediately if you experience dizziness, eye strain, or discomfort from dark visuals or flashing effects.</p>
+            <h4>4. Support</h4>
+            <p>Contact <strong>[support@yourdomain.com]</strong> for support.</p>
+        `,
+        credits: `
+            <h4>HOLLOW SIGNAL — v2.1.0</h4>
+            <p><strong>Developer:</strong> [Developer Name]<br>
+            <strong>Support:</strong> [support@yourdomain.com]</p>
+            <h4>Original Technology</h4>
+            <p>Custom single-file 2.5D HTML5 Canvas engine, 60Hz fixed-timestep physics, true 360° analog touch controls, ray-casted volumetric lighting, and 100% procedural Web Audio API synthesis.</p>
+        `
+    };
+
+    const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+
+    function applySettingsUI() {
+        const s = saveData.settings;
+        document.documentElement.style.setProperty('--touch-scale', s.touchSize / 100);
+        document.documentElement.style.setProperty('--touch-opacity', s.touchOpacity / 100);
+
+        const showTouch = gameMode === 'playing' && (isTouchDevice || s.desktopTouch);
+        document.getElementById('touchOverlay').classList.toggle('visible', showTouch);
+        stickZone.classList.toggle('active', s.controlScheme === 'stick');
+        document.getElementById('classicLeftGroup').classList.toggle('active', s.controlScheme === 'buttons');
+
+        stickBase.classList.toggle('fixed-pos', s.stickPos === 'fixed');
+        stickBase.classList.toggle('floating-idle', s.stickPos === 'floating');
+        if (s.stickPos === 'fixed') { stickBase.style.left = ''; stickBase.style.top = ''; }
+
+        document.getElementById('btnHint').classList.toggle('hidden-btn', gameMode !== 'playing');
+        document.getElementById('iconSoundOn').style.display = s.muted ? 'none' : 'block';
+        document.getElementById('iconSoundOff').style.display = s.muted ? 'block' : 'none';
+
+        // Sliders & labels
+        document.getElementById('setTouchSize').value = s.touchSize;
+        document.getElementById('valTouchSize').textContent = s.touchSize + '%';
+        document.getElementById('setTouchOpacity').value = s.touchOpacity;
+        document.getElementById('valTouchOpacity').textContent = s.touchOpacity + '%';
+        document.getElementById('setMasterVol').value = s.masterVol;
+        document.getElementById('valMasterVol').textContent = s.masterVol + '%';
+        document.getElementById('setAmbVol').value = s.ambVol;
+        document.getElementById('valAmbVol').textContent = s.ambVol + '%';
+        document.getElementById('setSfxVol').value = s.sfxVol;
+        document.getElementById('valSfxVol').textContent = s.sfxVol + '%';
+
+        const bindSeg = (id, val) => document.querySelectorAll(`#${id} .seg-btn`).forEach(b => b.classList.toggle('active', b.dataset.val === val));
+        bindSeg('segControlScheme', s.controlScheme);
+        bindSeg('segStickPos', s.stickPos);
+        bindSeg('segGrabMode', s.grabMode);
+        bindSeg('segDesktopTouch', s.desktopTouch ? 'on' : 'off');
+        bindSeg('segHaptics', s.haptics ? 'on' : 'off');
+        bindSeg('segGraphics', s.graphics);
+        bindSeg('segShake', s.shake ? 'on' : 'off');
+        bindSeg('segUnlockAll', s.unlockAll ? 'on' : 'off');
+
+        document.getElementById('btnContinueGame').textContent = saveData.lastSector > 0 ? `CONTINUE (SECTOR ${String(saveData.lastSector + 1).padStart(2, '0')})` : 'PLAY';
+        sound.applyVolumes();
+    }
+
+    function checkOrientation() {
+        const isSmallPortrait = window.innerHeight > window.innerWidth && window.innerWidth < 680;
+        document.getElementById('orientationOverlay').classList.toggle('show', isSmallPortrait && !portraitDismissed && saveData.consentAccepted);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    function showConfirm(title, desc, onOk) {
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmDesc').textContent = desc;
+        openModal('confirmModal');
+        const btn = document.getElementById('btnConfirmOk'), clone = btn.cloneNode(true);
+        btn.parentNode.replaceChild(clone, btn);
+        clone.addEventListener('click', () => { closeModal('confirmModal'); onOk(); });
+    }
+
+    function openLegal(tab = 'privacy') {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+        document.getElementById('legalContent').innerHTML = LEGAL_TEXTS[tab];
+        openModal('legalModal');
+    }
+
+    function populateChapterList() {
+        const box = document.getElementById('sectorListContainer');
+        box.innerHTML = '';
+        SECTORS.forEach((sec, idx) => {
+            const locked = !saveData.settings.unlockAll && idx > saveData.unlockedSector;
+            const done = saveData.completedSectors.includes(idx);
+            const item = document.createElement('div');
+            item.className = 'sector-item' + (idx === currentSectorIndex ? ' current' : '') + (locked ? ' locked' : '');
+            const badge = locked ? '<span class="badge">LOCKED</span>' : (done ? '<span class="badge done">CLEARED</span>' : '<span class="badge open">PLAY</span>');
+            item.innerHTML = `<span>${sec.num} — ${sec.name}</span>${badge}`;
+            if (!locked) {
+                item.addEventListener('click', () => {
+                    sound.init();
+                    closeModal('sectorModal'); closeModal('pauseModal'); closeModal('endingModal');
+                    document.getElementById('titleOverlay').classList.add('hidden');
+                    gameMode = 'playing';
+                    loadSector(idx, false);
+                    applySettingsUI();
+                });
+            }
+            box.appendChild(item);
+        });
+    }
+
+    function startGame(idx = 0) {
+        sound.init();
+        document.getElementById('titleOverlay').classList.add('hidden');
+        closeModal('endingModal'); closeModal('pauseModal'); closeModal('sectorModal');
+        gameMode = 'playing';
+        totalPlayTime = 0; totalDetections = 0;
+        loadSector(idx, false);
+        applySettingsUI();
+    }
+
+    function togglePause() {
+        if (gameMode === 'playing') {
+            gameMode = 'paused'; openModal('pauseModal'); sound.setScrape(0); applySettingsUI();
+        } else if (gameMode === 'paused') {
+            gameMode = 'playing'; closeModal('pauseModal'); applySettingsUI();
+        }
+    }
+
+    function showEndingModal() {
+        gameMode = 'ending'; applySettingsUI();
+        const m = Math.floor(totalPlayTime / 60).toString().padStart(2, '0');
+        const s = Math.floor(totalPlayTime % 60).toString().padStart(2, '0');
+        document.getElementById('endTimeVal').textContent = `${m}:${s}`;
+        document.getElementById('endDetectionsVal').textContent = totalDetections;
+        openModal('endingModal');
+    }
+
+    // Button listeners
+    document.getElementById('btnAcceptConsent').addEventListener('click', () => {
+        sound.init(); saveData.consentAccepted = true; persistSave(); closeModal('consentModal'); checkOrientation();
+    });
+    document.getElementById('btnConsentViewLegal').addEventListener('click', () => openLegal('privacy'));
+    document.getElementById('btnContinuePortrait').addEventListener('click', () => { portraitDismissed = true; checkOrientation(); });
+
+    document.getElementById('btnContinueGame').addEventListener('click', () => startGame(saveData.lastSector || 0));
+    document.getElementById('btnNewGame').addEventListener('click', () => startGame(0));
+    document.getElementById('btnTitleChapters').addEventListener('click', () => { sound.init(); populateChapterList(); openModal('sectorModal'); });
+    document.getElementById('btnTitleSettings').addEventListener('click', () => { sound.init(); openModal('settingsModal'); });
+    document.getElementById('btnTitleLegal').addEventListener('click', () => openLegal('privacy'));
+
+    document.getElementById('btnMenu').addEventListener('click', () => {
+        sound.init();
+        if (gameMode === 'title') openModal('settingsModal'); else togglePause();
+    });
+    document.getElementById('btnHint').addEventListener('click', () => {
+        if (gameMode !== 'playing') return;
+        document.getElementById('hintText').textContent = SECTORS[currentSectorIndex].hint;
+        showToast('hintBanner', 6500); triggerHaptic(10);
+    });
+    document.getElementById('btnMute').addEventListener('click', () => {
+        sound.init(); saveData.settings.muted = !saveData.settings.muted; persistSave(); applySettingsUI();
+    });
+
+    document.getElementById('btnResume').addEventListener('click', togglePause);
+    document.getElementById('btnRestartCheckpoint').addEventListener('click', () => { closeModal('pauseModal'); gameMode = 'playing'; respawnAtCheckpoint(); applySettingsUI(); });
+    document.getElementById('btnRestartSector').addEventListener('click', () => { closeModal('pauseModal'); gameMode = 'playing'; loadSector(currentSectorIndex, false); applySettingsUI(); });
+    document.getElementById('btnPauseChapters').addEventListener('click', () => { populateChapterList(); openModal('sectorModal'); });
+    document.getElementById('btnPauseSettings').addEventListener('click', () => openModal('settingsModal'));
+    document.getElementById('btnPauseLegal').addEventListener('click', () => openLegal('privacy'));
+    document.getElementById('btnPauseTitle').addEventListener('click', () => {
+        closeModal('pauseModal'); gameMode = 'title'; document.getElementById('titleOverlay').classList.remove('hidden');
+        loadSector(0, false); applySettingsUI();
+    });
+
+    document.getElementById('btnCloseSectors').addEventListener('click', () => closeModal('sectorModal'));
+    document.getElementById('btnCloseSettings').addEventListener('click', () => closeModal('settingsModal'));
+    document.getElementById('btnCloseLegal').addEventListener('click', () => closeModal('legalModal'));
+    document.getElementById('btnConfirmCancel').addEventListener('click', () => closeModal('confirmModal'));
+    document.getElementById('btnPlayAgain').addEventListener('click', () => startGame(0));
+    document.getElementById('btnEndChapters').addEventListener('click', () => { closeModal('endingModal'); populateChapterList(); openModal('sectorModal'); });
+    document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => openLegal(b.dataset.tab)));
+
+    // Settings real-time bindings
+    const wireRange = (id, key) => {
+        document.getElementById(id).addEventListener('input', (e) => {
+            saveData.settings[key] = Number(e.target.value);
+            persistSave(); applySettingsUI();
+        });
+    };
+    wireRange('setTouchSize', 'touchSize');
+    wireRange('setTouchOpacity', 'touchOpacity');
+    wireRange('setMasterVol', 'masterVol');
+    wireRange('setAmbVol', 'ambVol');
+    wireRange('setSfxVol', 'sfxVol');
+
+    const wireSeg = (id, key, isBool = false, extra = null) => {
+        document.querySelectorAll(`#${id} .seg-btn`).forEach(b => b.addEventListener('click', () => {
+            saveData.settings[key] = isBool ? (b.dataset.val === 'on') : b.dataset.val;
+            persistSave(); applySettingsUI(); if (extra) extra();
+        }));
+    };
+    wireSeg('segControlScheme', 'controlScheme');
+    wireSeg('segStickPos', 'stickPos');
+    wireSeg('segGrabMode', 'grabMode');
+    wireSeg('segDesktopTouch', 'desktopTouch', true);
+    wireSeg('segHaptics', 'haptics', true, () => { if (saveData.settings.haptics) triggerHaptic(15); });
+    wireSeg('segGraphics', 'graphics', false, () => resizeCanvas());
+    wireSeg('segShake', 'shake', true);
+    wireSeg('segUnlockAll', 'unlockAll', true);
+
+    document.getElementById('btnDeleteDataPrompt').addEventListener('click', () => {
+        showConfirm('DELETE SAVED DATA', 'This permanently erases all unlocked sectors and resets settings to default.', () => {
+            try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+            saveData = JSON.parse(JSON.stringify(DEFAULT_SAVE));
+            saveData.consentAccepted = true;
+            persistSave(); closeModal('settingsModal'); loadSector(0, false); applySettingsUI();
+        });
+    });
+
+    // Android Hardware Back Button (Capacitor / Cordova)
+    document.addEventListener('backbutton', (e) => {
+        e.preventDefault();
+        for (let id of ['confirmModal', 'legalModal', 'settingsModal', 'sectorModal']) {
+            if (document.getElementById(id).classList.contains('open')) { closeModal(id); return; }
+        }
+        if (gameMode === 'playing' || gameMode === 'paused') togglePause();
+        else showConfirm('EXIT GAME', 'Exit Hollow Signal?', () => {
+            if (navigator.app && navigator.app.exitApp) navigator.app.exitApp();
+            else if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) window.Capacitor.Plugins.App.exitApp();
+        });
+    }, false);
+
+    /* =========================================================================
+       11. FIXED 60HZ ACCUMULATOR MAIN LOOP
+       ========================================================================= */
+    const FIXED_DT = 1 / 60;
+    let lastTs = 0, accumulator = 0;
+
+    function loop(ts) {
+        const frameDt = Math.min(0.05, (ts - lastTs) / 1000 || FIXED_DT);
+        lastTs = ts;
+        accumulator += frameDt;
+        while (accumulator >= FIXED_DT) {
+            stepPhysics(FIXED_DT);
+            accumulator -= FIXED_DT;
+        }
+        render();
+        requestAnimationFrame(loop);
+    }
+
+    window.onload = () => {
+        resizeCanvas();
+        loadSector(0, false);
+        applySettingsUI();
+        if (!saveData.consentAccepted) openModal('consentModal');
+        else checkOrientation();
+        requestAnimationFrame(loop);
+    };
+})();
+</script>
+</body>
+</html>
